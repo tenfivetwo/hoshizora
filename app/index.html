@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#050816">
+<title>星空ビュー（試作）</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<video id="cam" playsinline muted autoplay></video>
+<canvas id="sky"></canvas>
+
+<!-- 上：方角 -->
+<div class="hud">
+  <canvas id="compass"></canvas>
+  <div class="dir" id="dir"><b id="dirText">—</b><span id="altText"></span></div>
+</div>
+<div class="reticle"></div>
+
+<!-- 右：倍率 -->
+<div class="zoom hide" id="zoom"><div class="val" id="zoomVal">×1.0</div><div class="rail"><div class="knob" id="zoomKnob"></div></div><div class="fov" id="zoomFov">視野 60°</div></div>
+
+<div class="badge hide" id="badge"></div>
+<div class="where" id="where">位置を確かめています…</div>
+
+<!-- 天体の説明 -->
+<div class="sheet hide" id="sheet">
+  <button class="close" id="sheetClose" aria-label="閉じる">×</button>
+  <div class="kind" id="sheetKind"></div>
+  <h2 id="sheetTitle"></h2>
+  <div class="meta" id="sheetMeta"></div>
+  <p id="sheetText"></p>
+</div>
+
+<!-- 時間 -->
+<div class="panel hide" id="timePanel">
+  <div class="ptitle">時間を動かす <span id="timeLabel"></span></div>
+  <input type="range" id="timeSlider" min="-1440" max="1440" step="10" value="0">
+  <div class="prow"><button data-dt="-1440">−1日</button><button data-dt="-60">−1時間</button><button id="timeNow" class="primary">いまに戻す</button><button data-dt="60">＋1時間</button><button data-dt="1440">＋1日</button></div>
+</div>
+
+<!-- 設定 -->
+<div class="panel hide" id="setPanel">
+  <div class="ptitle">設定</div>
+  <label class="srow"><span>地面</span><select id="setGround"><option value="see">透かして見る（地球の向こう側も見える）</option><option value="hide">隠す</option></select></label>
+  <label class="srow"><span>方角の補正 <b id="offVal">0°</b></span><input type="range" id="setOffset" min="-45" max="45" step="1" value="0"></label>
+  <label class="srow"><span>カメラの画角 <b id="camFovVal">65°</b></span><input type="range" id="setCamFov" min="35" max="95" step="1" value="65"></label>
+  <div class="sinfo" id="setInfo"></div>
+</div>
+
+<!-- 下：ボタン -->
+<div class="bar">
+  <button class="btn" id="bCons"><i><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 18 L9 9 L15 12 L20 5" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="4" cy="18" r="2"/><circle cx="9" cy="9" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="20" cy="5" r="2"/></svg></i><span>星座</span></button>
+  <button class="btn" id="bNames"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 7h10M10 12h7M10 17h9"/><circle cx="5" cy="7" r="1.4" fill="currentColor"/><circle cx="5" cy="12" r="1.4" fill="currentColor"/><circle cx="5" cy="17" r="1.4" fill="currentColor"/></svg></i><span>星の名前</span></button>
+  <button class="btn" id="bCam"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 8h4l2-2.5h6L17 8h4v11H3z"/><circle cx="12" cy="13" r="3.6"/></svg></i><span>カメラ</span></button>
+  <button class="btn" id="bTime"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2.5"/></svg></i><span>時間</span></button>
+  <button class="btn" id="bSet"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="#0c1024"/><circle cx="15" cy="12" r="2" fill="#0c1024"/><circle cx="7" cy="17" r="2" fill="#0c1024"/></svg></i><span>設定</span></button>
+</div>
+
+<div class="toast hide" id="toast"></div>
+
+<!-- 起動時の注意（毎回） -->
+<div class="warn" id="warn">
+  <div class="winner">
+    <svg class="icon" viewBox="0 0 64 64"><path d="M32 6 L60 56 H4 Z" fill="#ffb547"/><rect x="29" y="22" width="6" height="19" rx="3" fill="#1a1200"/><circle cx="32" cy="48" r="3.5" fill="#1a1200"/></svg>
+    <h2>周りに気をつけて<br>使いましょう</h2>
+    <p class="sub">起動のたびに表示します</p>
+    <ul>
+      <li><em>1</em><span><b>立ち止まって</b>見てください。歩きながら・自転車に乗りながらは使わない</span></li>
+      <li><em>2</em><span><b>車・人・段差</b>に注意。道路や駅のホームでは使わない</span></li>
+      <li><em>3</em><span>夜は<b>足元が暗い</b>です。安全な場所で見ましょう</span></li>
+      <li><em>4</em><span>本物の<b>太陽は直接見ない</b>でください</span></li>
+      <li><em>5</em><span>立入禁止の場所や、他人の土地に入らない</span></li>
+    </ul>
+    <button class="go" id="go" disabled><span id="goText">よく読んでください…</span><i id="goBar"></i></button>
+    <p class="note">現在地と、スマホの向き（動きのセンサー）を使います。<br>カメラは「カメラ」ボタンを押したときだけ使います。</p>
+  </div>
+</div>
+
+<script src="sky.js"></script>
+<script src="stars.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

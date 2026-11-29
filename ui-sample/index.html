@@ -1,0 +1,440 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>星空アプリ UIサンプル（たたき台）</title>
+<style>
+  body{margin:0;background:#e6e8ee;font-family:"Yu Gothic UI","Hiragino Sans","Meiryo",sans-serif;color:#222}
+  header{padding:28px 40px 4px}
+  h1{font-size:22px;margin:0 0 6px}
+  header p{margin:0;color:#555;font-size:14px;line-height:1.7}
+  .row{display:flex;flex-wrap:wrap;gap:34px;padding:22px 40px 48px}
+  .item{width:300px}
+  .phone{position:relative;width:300px;height:640px;border-radius:40px;background:#0b0b0f;padding:10px;box-sizing:border-box;box-shadow:0 12px 30px rgba(0,0,0,.28)}
+  .screen{position:relative;width:100%;height:100%;border-radius:31px;overflow:hidden;background:#050816;color:#fff;touch-action:none;user-select:none}
+  .screen canvas.sky{position:absolute;inset:0;width:100%;height:100%}
+  .notch{position:absolute;top:8px;left:50%;transform:translateX(-50%);width:84px;height:20px;background:#000;border-radius:12px;z-index:6}
+  .status{position:absolute;top:9px;left:22px;right:22px;display:flex;justify-content:space-between;font-size:11px;z-index:5;opacity:.85}
+  .caption h3{font-size:15px;margin:14px 0 4px}
+  .caption p{font-size:13px;color:#444;margin:0;line-height:1.65}
+
+  /* 上の方角表示 */
+  .hud{position:absolute;top:34px;left:0;right:0;z-index:4;display:flex;flex-direction:column;align-items:center;pointer-events:none}
+  .hud canvas{width:250px;height:26px}
+  .dir{margin-top:3px;font-size:12px;display:flex;gap:10px;align-items:baseline;text-shadow:0 1px 3px #000}
+  .dir b{font-size:15px;letter-spacing:.5px}
+  .dir span{opacity:.8}
+  .dir.warm b,.dir.warm span{color:#ffc27a}
+  .reticle{position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;border:1px solid rgba(255,255,255,.35);border-radius:50%;z-index:3;pointer-events:none}
+
+  /* 倍率表示 */
+  .zoom{position:absolute;right:10px;top:50%;transform:translateY(-50%);z-index:4;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none;transition:opacity .4s}
+  .zoom .rail{width:4px;height:120px;border-radius:2px;background:rgba(255,255,255,.18);position:relative}
+  .zoom .knob{position:absolute;left:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#ffd36e;box-shadow:0 0 6px rgba(255,211,110,.7)}
+  .zoom .val{font-size:12px;font-weight:bold;color:#ffd36e;text-shadow:0 1px 3px #000}
+  .zoom .fov{font-size:9.5px;opacity:.75;text-shadow:0 1px 3px #000}
+  .zoom.hide{opacity:0}
+
+  .where{position:absolute;left:0;right:0;bottom:98px;text-align:center;font-size:10.5px;opacity:.75;z-index:4;text-shadow:0 1px 3px #000;pointer-events:none}
+  .bar{position:absolute;left:14px;right:14px;bottom:16px;height:72px;border-radius:24px;background:rgba(12,16,36,.72);backdrop-filter:blur(6px);display:flex;justify-content:space-around;align-items:center;z-index:4;border:1px solid rgba(255,255,255,.08)}
+  .btn{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:9.5px;opacity:.9}
+  .btn i{width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.08)}
+  .btn svg{width:22px;height:22px}
+  .btn.on i{background:#ffd36e;color:#1a1530}
+  .btn.on span{color:#ffd36e;font-weight:bold}
+
+  .badge{position:absolute;left:16px;right:16px;bottom:118px;z-index:4;padding:8px 12px;border-radius:14px;font-size:11.5px;line-height:1.5;background:rgba(10,14,34,.75);border:1px solid rgba(255,255,255,.12);display:flex;gap:10px;align-items:center;pointer-events:none}
+  .badge small{opacity:.75;font-size:10px}
+  .badge.warm{border-color:rgba(255,180,100,.45)}
+  .badge.warm b{color:#ffc27a}
+  .badge.day b{color:#ffe08a}
+  .badge svg{flex:none}
+
+  /* ピンチの案内 */
+  .pinch{position:absolute;left:50%;top:50%;width:150px;height:150px;margin:-75px 0 0 -75px;z-index:3;pointer-events:none}
+
+  /* 注意画面 */
+  .warn{position:absolute;inset:0;z-index:4;padding:58px 22px 22px;display:flex;flex-direction:column;background:linear-gradient(180deg,rgba(5,8,22,.55),rgba(5,8,22,.92) 30%)}
+  .warn .icon{width:58px;height:58px;margin:0 auto 10px}
+  .warn h2{text-align:center;font-size:19px;margin:0 0 4px;line-height:1.4}
+  .warn .sub{text-align:center;font-size:11px;opacity:.7;margin:0 0 14px}
+  .warn ul{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:9px}
+  .warn li{display:flex;gap:10px;align-items:flex-start;font-size:12.5px;line-height:1.5;background:rgba(255,255,255,.06);border-radius:12px;padding:9px 10px}
+  .warn li em{flex:none;width:22px;height:22px;border-radius:50%;background:#ffb547;color:#1a1200;font-style:normal;font-weight:bold;font-size:12px;display:flex;align-items:center;justify-content:center}
+  .warn li b{color:#ffd28a}
+  .warn .go{margin-top:auto;height:48px;border-radius:24px;border:none;background:#ffd36e;color:#1a1530;font-size:15px;font-weight:bold;font-family:inherit;position:relative;overflow:hidden}
+  .warn .go::after{content:"";position:absolute;left:0;bottom:0;height:4px;width:100%;background:rgba(0,0,0,.25)}
+  .warn .note{text-align:center;font-size:10.5px;opacity:.65;margin:8px 0 0;line-height:1.5}
+</style>
+</head>
+<body>
+<header>
+  <h1>星空アプリ UIサンプル（たたき台）</h1>
+  <p>スマホの背面（外側カメラ）を向けた方向の星空を、現在地・時刻・向きから計算して表示するアプリの画面案です。<br>
+  星の位置は見た目用の仮の配置です。<b>②〜⑥の星空は、このページでもマウスホイール（タッチパッドならピンチ）で拡大・縮小できます。</b>ダブルクリックで元の倍率に戻ります。</p>
+</header>
+
+<div class="row">
+
+  <!-- ① 注意 -->
+  <div class="item">
+    <div class="phone"><div class="screen" id="s1">
+      <canvas class="sky"></canvas>
+      <div class="notch"></div><div class="status"><span>21:40</span><span>●●● 82%</span></div>
+      <div class="warn">
+        <svg class="icon" viewBox="0 0 64 64"><path d="M32 6 L60 56 H4 Z" fill="#ffb547"/><rect x="29" y="22" width="6" height="19" rx="3" fill="#1a1200"/><circle cx="32" cy="48" r="3.5" fill="#1a1200"/></svg>
+        <h2>周りに気をつけて<br>使いましょう</h2>
+        <p class="sub">起動のたびに表示します</p>
+        <ul>
+          <li><em>1</em><span><b>立ち止まって</b>見てください。歩きながら・自転車に乗りながらは使わない</span></li>
+          <li><em>2</em><span><b>車・人・段差</b>に注意。道路や駅のホームでは使わない</span></li>
+          <li><em>3</em><span>夜は<b>足元が暗い</b>です。安全な場所で見ましょう</span></li>
+          <li><em>4</em><span>本物の<b>太陽は直接見ない</b>でください</span></li>
+          <li><em>5</em><span>立入禁止の場所や、他人の土地に入らない</span></li>
+        </ul>
+        <button class="go">わかりました</button>
+        <p class="note">現在地と、スマホの向き（動きのセンサー）を使います。<br>カメラの映像は使いません。</p>
+      </div>
+    </div></div>
+    <div class="caption"><h3>① 起動時の注意（毎回）</h3>
+      <p>起動するたびに最初に出す画面です。読み飛ばしを防ぐため、ボタンは2秒たってから押せるようにする案です（下のバーが待ち時間）。押すと②へ進みます。</p></div>
+  </div>
+
+  <!-- ② メイン -->
+  <div class="item">
+    <div class="phone"><div class="screen sky-screen" data-cfg="winter" data-head="128">
+      <canvas class="sky"></canvas>
+      <div class="notch"></div><div class="status"><span>21:40</span><span>●●● 82%</span></div>
+      <div class="hud"><canvas class="compass"></canvas><div class="dir"><b>南東 128°</b><span>高さ +32°</span></div></div>
+      <div class="reticle"></div>
+      <div class="zoom hide"><div class="val">×1.0</div><div class="rail"><div class="knob"></div></div><div class="fov">視野 60°</div></div>
+      <div class="where">東京都 35.7°N 139.7°E ・ 11/29 21:40（いま）</div>
+      <div class="bar">
+        <div class="btn"><i><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 18 L9 9 L15 12 L20 5" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="4" cy="18" r="2"/><circle cx="9" cy="9" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="20" cy="5" r="2"/></svg></i><span>星座</span></div>
+        <div class="btn"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 7h10M10 12h7M10 17h9"/><circle cx="5" cy="7" r="1.4" fill="currentColor"/><circle cx="5" cy="12" r="1.4" fill="currentColor"/><circle cx="5" cy="17" r="1.4" fill="currentColor"/></svg></i><span>星の名前</span></div>
+        <div class="btn"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 8h4l2-2.5h6L17 8h4v11H3z"/><circle cx="12" cy="13" r="3.6"/></svg></i><span>カメラ</span></div>
+        <div class="btn"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2.5"/></svg></i><span>時間</span></div>
+        <div class="btn"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="#0c1024"/><circle cx="15" cy="12" r="2" fill="#0c1024"/><circle cx="7" cy="17" r="2" fill="#0c1024"/></svg></i><span>設定</span></div>
+      </div>
+    </div></div>
+    <div class="caption"><h3>② メイン画面（星座オフ）</h3>
+      <p>スマホの背面を向けた方向の星空です。スマホを動かすと星も一緒に流れます。上に方角と高さ（上下の角度）、下に現在地と時刻。下のボタンは 星座／星の名前／カメラ（実際の景色に重ねる）／時間／設定。中央の丸が、いまスマホが向いている点です。</p></div>
+  </div>
+
+  <!-- ③ 星座オン -->
+  <div class="item">
+    <div class="phone"><div class="screen sky-screen" data-cfg="winter" data-head="128" data-cons="1" data-names="1">
+      <canvas class="sky"></canvas>
+      <div class="notch"></div><div class="status"><span>21:40</span><span>●●● 82%</span></div>
+      <div class="hud"><canvas class="compass"></canvas><div class="dir"><b>南東 128°</b><span>高さ +32°</span></div></div>
+      <div class="reticle"></div>
+      <div class="zoom hide"><div class="val">×1.0</div><div class="rail"><div class="knob"></div></div><div class="fov">視野 60°</div></div>
+      <div class="where">東京都 35.7°N 139.7°E ・ 11/29 21:40（いま）</div>
+      <div class="bar">
+        <div class="btn on"><i><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 18 L9 9 L15 12 L20 5" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="4" cy="18" r="2"/><circle cx="9" cy="9" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="20" cy="5" r="2"/></svg></i><span>星座</span></div>
+        <div class="btn on"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 7h10M10 12h7M10 17h9"/><circle cx="5" cy="7" r="1.4" fill="currentColor"/><circle cx="5" cy="12" r="1.4" fill="currentColor"/><circle cx="5" cy="17" r="1.4" fill="currentColor"/></svg></i><span>星の名前</span></div>
+        <div class="btn"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 8h4l2-2.5h6L17 8h4v11H3z"/><circle cx="12" cy="13" r="3.6"/></svg></i><span>カメラ</span></div>
+        <div class="btn"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2.5"/></svg></i><span>時間</span></div>
+        <div class="btn"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="#0c1024"/><circle cx="15" cy="12" r="2" fill="#0c1024"/><circle cx="7" cy="17" r="2" fill="#0c1024"/></svg></i><span>設定</span></div>
+      </div>
+    </div></div>
+    <div class="caption"><h3>③ 星座ボタンを押したとき</h3>
+      <p>星座の線と名前を重ねて表示します（もう一度押すと消える）。「星の名前」は明るい星の名前だけを出す別のボタンです。冬の大三角のような目立つ形も点線で示します。</p></div>
+  </div>
+
+  <!-- ④ ピンチで拡大 -->
+  <div class="item">
+    <div class="phone"><div class="screen sky-screen" data-cfg="winter" data-head="128" data-cons="1" data-names="1" data-zoom="1.8" data-cx="0.5" data-cy="0.52" data-hint="1">
+      <canvas class="sky"></canvas>
+      <div class="notch"></div><div class="status"><span>21:41</span><span>●●● 82%</span></div>
+      <div class="hud"><canvas class="compass"></canvas><div class="dir"><b>南東 128°</b><span>高さ +32°</span></div></div>
+      <div class="reticle"></div>
+      <svg class="pinch" viewBox="0 0 150 150">
+        <g fill="rgba(255,255,255,.18)" stroke="rgba(255,255,255,.75)" stroke-width="1.5">
+          <circle cx="40" cy="110" r="15"/><circle cx="110" cy="40" r="15"/>
+        </g>
+        <g stroke="#ffd36e" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M28 122 L14 136 M14 136 h10 M14 136 v-10"/>
+          <path d="M122 28 L136 14 M136 14 h-10 M136 14 v10"/>
+        </g>
+      </svg>
+      <div class="zoom"><div class="val">×1.8</div><div class="rail"><div class="knob"></div></div><div class="fov">視野 27°</div></div>
+      <div class="where">オリオン座のあたりを拡大中 ・ ダブルタップで元に戻す</div>
+      <div class="bar">
+        <div class="btn on"><i><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 18 L9 9 L15 12 L20 5" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="4" cy="18" r="2"/><circle cx="9" cy="9" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="20" cy="5" r="2"/></svg></i><span>星座</span></div>
+        <div class="btn on"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 7h10M10 12h7M10 17h9"/><circle cx="5" cy="7" r="1.4" fill="currentColor"/><circle cx="5" cy="12" r="1.4" fill="currentColor"/><circle cx="5" cy="17" r="1.4" fill="currentColor"/></svg></i><span>星の名前</span></div>
+        <div class="btn"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 8h4l2-2.5h6L17 8h4v11H3z"/><circle cx="12" cy="13" r="3.6"/></svg></i><span>カメラ</span></div>
+        <div class="btn"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2.5"/></svg></i><span>時間</span></div>
+        <div class="btn"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="#0c1024"/><circle cx="15" cy="12" r="2" fill="#0c1024"/><circle cx="7" cy="17" r="2" fill="#0c1024"/></svg></i><span>設定</span></div>
+      </div>
+    </div></div>
+    <div class="caption"><h3>④ ピンチアウトで拡大／ピンチインで縮小</h3>
+      <p>2本の指を広げると拡大、狭めると縮小（×0.5〜×8の案）。右に倍率と視野の広さを出し、操作をやめて数秒で消えます。拡大すると暗い星やオリオン大星雲も見えてきます。ダブルタップで元の倍率へ。</p></div>
+  </div>
+
+  <!-- ⑤ 下向き -->
+  <div class="item">
+    <div class="phone"><div class="screen sky-screen" data-cfg="south" data-head="182" data-cons="1" data-names="1" data-ground="0.24">
+      <canvas class="sky"></canvas>
+      <div class="notch"></div><div class="status"><span>21:42</span><span>●●● 81%</span></div>
+      <div class="hud"><canvas class="compass"></canvas><div class="dir warm"><b>南 182°</b><span>高さ −42°（地面の下）</span></div></div>
+      <div class="reticle"></div>
+      <div class="zoom hide"><div class="val">×1.0</div><div class="rail"><div class="knob"></div></div><div class="fov">視野 60°</div></div>
+      <div class="badge warm">
+        <svg width="40" height="40" viewBox="0 0 40 40">
+          <defs><radialGradient id="eg" cx="40%" cy="35%"><stop offset="0" stop-color="#5fa8ff"/><stop offset="1" stop-color="#1c4d8c"/></radialGradient></defs>
+          <circle cx="20" cy="20" r="15" fill="url(#eg)"/>
+          <path d="M12 12 q5 -3 9 1 q2 4 -3 5 q-4 1 -6 -2z M22 24 q4 -2 6 1 q0 4 -4 4z" fill="#58b36a" opacity=".85"/>
+          <circle cx="20" cy="5" r="2.6" fill="#ffd36e"/>
+          <path d="M20 8 V36" stroke="#ffc27a" stroke-width="1.4" stroke-dasharray="2.5 2"/>
+          <path d="M16.5 33 L20 38 L23.5 33" fill="none" stroke="#ffc27a" stroke-width="1.6"/>
+        </svg>
+        <span><b>地面の下を透かして表示中</b><br><small>地球の反対側（南半球側）の空が見えています</small></span>
+      </div>
+      <div class="where">東京都 35.7°N 139.7°E ・ 11/29 21:42（いま）</div>
+      <div class="bar">
+        <div class="btn on"><i><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 18 L9 9 L15 12 L20 5" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="4" cy="18" r="2"/><circle cx="9" cy="9" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="20" cy="5" r="2"/></svg></i><span>星座</span></div>
+        <div class="btn on"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 7h10M10 12h7M10 17h9"/><circle cx="5" cy="7" r="1.4" fill="currentColor"/><circle cx="5" cy="12" r="1.4" fill="currentColor"/><circle cx="5" cy="17" r="1.4" fill="currentColor"/></svg></i><span>星の名前</span></div>
+        <div class="btn"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 8h4l2-2.5h6L17 8h4v11H3z"/><circle cx="12" cy="13" r="3.6"/></svg></i><span>カメラ</span></div>
+        <div class="btn"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2.5"/></svg></i><span>時間</span></div>
+        <div class="btn"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="#0c1024"/><circle cx="15" cy="12" r="2" fill="#0c1024"/><circle cx="7" cy="17" r="2" fill="#0c1024"/></svg></i><span>設定</span></div>
+      </div>
+    </div></div>
+    <div class="caption"><h3>⑤ スマホを下に向けたとき</h3>
+      <p>地平線より下は地面を茶色く透かして、地球の反対側の空を表示します。日本からは見えない南十字星や大マゼラン雲も見えます。地平線の位置と方角は線と文字で示します。</p></div>
+  </div>
+
+  <!-- ⑥ 昼 -->
+  <div class="item">
+    <div class="phone"><div class="screen sky-screen" data-cfg="day" data-head="214" data-cons="1" data-names="1" data-day="1">
+      <canvas class="sky"></canvas>
+      <div class="notch"></div><div class="status"><span>13:20</span><span>●●● 90%</span></div>
+      <div class="hud"><canvas class="compass"></canvas><div class="dir"><b>南西 214°</b><span>高さ +24°</span></div></div>
+      <div class="reticle"></div>
+      <div class="zoom hide"><div class="val">×1.0</div><div class="rail"><div class="knob"></div></div><div class="fov">視野 60°</div></div>
+      <div class="badge day">
+        <svg width="30" height="30" viewBox="0 0 30 30"><circle cx="15" cy="15" r="6" fill="#ffd36e"/><g stroke="#ffd36e" stroke-width="2" stroke-linecap="round"><path d="M15 2v4M15 24v4M2 15h4M24 15h4M5.8 5.8l2.8 2.8M21.4 21.4l2.8 2.8M5.8 24.2l2.8-2.8M21.4 8.6l2.8-2.8"/></g></svg>
+        <span><b>いまは昼です</b><br><small>明るくて見えない星を、計算で表示しています</small></span>
+      </div>
+      <div class="where">東京都 35.7°N 139.7°E ・ 11/29 13:20（いま）</div>
+      <div class="bar">
+        <div class="btn on"><i><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 18 L9 9 L15 12 L20 5" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="4" cy="18" r="2"/><circle cx="9" cy="9" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="20" cy="5" r="2"/></svg></i><span>星座</span></div>
+        <div class="btn on"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 7h10M10 12h7M10 17h9"/><circle cx="5" cy="7" r="1.4" fill="currentColor"/><circle cx="5" cy="12" r="1.4" fill="currentColor"/><circle cx="5" cy="17" r="1.4" fill="currentColor"/></svg></i><span>星の名前</span></div>
+        <div class="btn"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 8h4l2-2.5h6L17 8h4v11H3z"/><circle cx="12" cy="13" r="3.6"/></svg></i><span>カメラ</span></div>
+        <div class="btn"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2.5"/></svg></i><span>時間</span></div>
+        <div class="btn"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="#0c1024"/><circle cx="15" cy="12" r="2" fill="#0c1024"/><circle cx="7" cy="17" r="2" fill="#0c1024"/></svg></i><span>設定</span></div>
+      </div>
+    </div></div>
+    <div class="caption"><h3>⑥ 昼に使ったとき</h3>
+      <p>昼でも夜と同じように星空を表示します。太陽の位置には印と「直接見ない」の注意を出します。この季節、昼の太陽はさそり座の近くにいます。</p></div>
+  </div>
+
+</div>
+
+<script>
+// ---- 道具 ----
+function rng(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function setup(cv){const r=cv.getBoundingClientRect();const d=2;cv.width=r.width*d;cv.height=r.height*d;const c=cv.getContext('2d');c.setTransform(d,0,0,d,0,0);return [c,r.width,r.height]}
+const FONT='"Yu Gothic UI","Hiragino Sans","Meiryo",sans-serif';
+
+// ---- 星の配置（見た目用の仮の位置。0〜1 は画面に対する割合） ----
+const CFG={
+  winter:{
+    seed:11, milky:[[-.1,.95],[.32,-.1]],
+    stars:{
+      bet:[.36,.40,2.7,'255,165,110','ベテルギウス',-62,-6],
+      mei:[.47,.33,1.2,'200,215,255'],
+      bel:[.60,.42,1.9,'190,210,255','ベラトリックス'],
+      aln:[.44,.555,1.8,'190,210,255'],
+      alm:[.49,.545,1.9,'190,210,255'],
+      min:[.54,.535,1.7,'190,210,255'],
+      sai:[.40,.68,1.7,'190,210,255'],
+      rig:[.64,.665,2.6,'180,205,255','リゲル'],
+      ald:[.76,.30,2.4,'255,175,115','アルデバラン',-30,16],
+      tht:[.80,.335,1.1,'255,235,200'],
+      gam:[.84,.37,1.1,'255,235,200'],
+      del:[.855,.31,1.0,'255,235,200'],
+      eps:[.84,.255,1.1,'255,235,200'],
+      zet:[.68,.19,1.2,'200,215,255'],
+      eln:[.83,.17,1.7,'200,215,255'],
+      sir:[.22,.78,3.3,'205,222,255','シリウス'],
+      mir:[.13,.74,1.5,'200,215,255'],
+      pro:[.09,.50,2.3,'255,240,210','プロキオン'],
+    },
+    lines:[['bet','mei'],['mei','bel'],['bet','aln'],['bel','min'],['aln','alm'],['alm','min'],['aln','sai'],['min','rig'],
+           ['ald','tht'],['tht','gam'],['gam','del'],['del','eps'],['ald','zet'],['eps','eln'],['sir','mir']],
+    tri:['bet','sir','pro'], triLabel:[.22,.60,'冬の大三角'],
+    cons:[['オリオン座',.52,.76],['おうし座',.73,.49],['おおいぬ座',.30,.725],['こいぬ座',.06,.565]],
+    fuzzy:[[.94,.225,7,'200,215,255','すばる',true],[.47,.615,3.5,'255,170,200','オリオン大星雲',false]],
+  },
+  south:{
+    seed:23, milky:[[-.1,.95],[1.1,.30]],
+    stars:{
+      acr:[.52,.564,2.4,'190,210,255','アクルックス'],
+      mim:[.42,.484,2.2,'190,210,255','ミモザ',-44,-6],
+      gac:[.53,.412,2.0,'255,175,125','ガクルックス'],
+      dcr:[.62,.472,1.4,'190,210,255'],
+      aca:[.20,.604,3.0,'255,240,210','リギル・ケンタウルス',-40,18],
+      bca:[.27,.532,2.4,'190,210,255','ハダル'],
+      ach:[.90,.340,2.4,'190,210,255','アケルナル',-36,18],
+      can:[.74,.305,3.0,'255,250,235','カノープス',-30,16],
+    },
+    lines:[['gac','acr'],['mim','dcr']],
+    cons:[['みなみじゅうじ座',.58,.37],['ケンタウルス座',.04,.44]],
+    fuzzy:[[.85,.516,12,'210,215,255','大マゼラン雲',true],[.93,.612,7,'210,215,255','小マゼラン雲',true]],
+    dark:[.475,.584,16], pole:[.68,.644],
+    horizonDirs:[['南東',.12],['南',.5],['南西',.88]],
+  },
+  day:{
+    seed:37, milky:[[.05,1.05],[.55,-.1]],
+    stars:{
+      bsc:[.28,.200,1.6,'190,210,255'],
+      dsc:[.25,.251,1.6,'190,210,255'],
+      psc:[.24,.302,1.3,'190,210,255'],
+      ssc:[.34,.336,1.3,'190,210,255'],
+      ant:[.42,.387,2.8,'255,140,90','アンタレス'],
+      tsc:[.46,.438,1.3,'190,210,255'],
+      esc:[.50,.498,1.6,'255,220,170'],
+      msc:[.52,.548,1.3,'190,210,255'],
+      zsc:[.55,.600,1.3,'190,210,255'],
+      hsc:[.61,.625,1.3,'190,210,255'],
+      thsc:[.69,.633,1.6,'255,240,210'],
+      isc:[.76,.608,1.3,'255,240,210'],
+      ksc:[.79,.566,1.5,'190,210,255'],
+      lsc:[.75,.531,2.0,'190,210,255','シャウラ',-20,-12],
+      usc:[.71,.527,1.3,'190,210,255'],
+    },
+    lines:[['bsc','dsc'],['dsc','psc'],['dsc','ssc'],['ssc','ant'],['ant','tsc'],['tsc','esc'],['esc','msc'],['msc','zsc'],['zsc','hsc'],['hsc','thsc'],['thsc','isc'],['isc','ksc'],['ksc','lsc'],['lsc','usc']],
+    cons:[['さそり座',.14,.50]],
+    sun:[.66,.33],
+  }
+};
+
+// ---- 描く ----
+function drawSky(scr){
+  const cv=scr.querySelector('canvas.sky');const [c,w,h]=setup(cv);
+  const cfg=CFG[scr.dataset.cfg];const st=scr._st;
+  const z=st.z, cx=w/2, cy=h/2, ox=st.cx, oy=st.cy;
+  const T=(x,y)=>[cx+(x-ox)*w*z, cy+(y-oy)*h*z];
+  const day=scr.dataset.day==='1';
+
+  // 背景
+  let g=c.createLinearGradient(0,0,0,h);
+  if(day){g.addColorStop(0,'#0f2350');g.addColorStop(1,'#081338')}else{g.addColorStop(0,'#030614');g.addColorStop(1,'#0a1030')}
+  c.fillStyle=g;c.fillRect(0,0,w,h);
+  if(day){const [sx,sy]=T(...cfg.sun);const sg=c.createRadialGradient(sx,sy,0,sx,sy,220);sg.addColorStop(0,'rgba(90,140,230,.55)');sg.addColorStop(1,'rgba(90,140,230,0)');c.fillStyle=sg;c.fillRect(0,0,w,h)}
+
+  // 天の川
+  {const [a0,b0]=cfg.milky;const a=[a0[0]-(b0[0]-a0[0]),a0[1]-(b0[1]-a0[1])],b=[b0[0]+(b0[0]-a0[0]),b0[1]+(b0[1]-a0[1])];const p1=T(...a),p2=T(...b);
+   c.save();c.filter='blur(22px)';c.lineCap='round';
+   c.strokeStyle='rgba(160,170,255,0.10)';c.lineWidth=100*z;c.beginPath();c.moveTo(...p1);c.lineTo(...p2);c.stroke();
+   c.strokeStyle='rgba(205,210,255,0.10)';c.lineWidth=44*z;c.stroke();c.restore();
+   const r=rng(cfg.seed+5);const dx=b[0]-a[0],dy=b[1]-a[1];const L=Math.hypot(dx*w,dy*h);const nx=-dy*h/L,ny=dx*w/L;
+   for(let i=0;i<4200;i++){const t=r();const off=(r()+r()+r()-1.5)*45;const [x,y]=T(a[0]+dx*t+nx*off/w, a[1]+dy*t+ny*off/h);
+     if(x<-5||x>w+5||y<-5||y>h+5)continue;c.fillStyle=`rgba(220,225,255,${0.12+r()*0.35})`;c.fillRect(x,y,0.8,0.8)}}
+
+  // 暗黒星雲
+  if(cfg.dark){const [x,y]=T(cfg.dark[0],cfg.dark[1]);const R=cfg.dark[2]*z;const dg=c.createRadialGradient(x,y,0,x,y,R);dg.addColorStop(0,'rgba(2,4,14,.75)');dg.addColorStop(1,'rgba(2,4,14,0)');c.fillStyle=dg;c.beginPath();c.arc(x,y,R,0,7);c.fill()}
+
+  // 一般の星（広い範囲に作っておき、縮小しても端まで星がある）
+  {const r=rng(cfg.seed);
+   for(let i=0;i<6000;i++){const rx=-1.5+r()*4,ry=-1.5+r()*4;const m=Math.pow(r(),4);const a=0.3+r()*0.6;const tint=r();
+     const faint=r()<0.55; // 暗い星は拡大したときだけ出てくる
+     const [x,y]=T(rx,ry);if(x<-3||x>w+3||y<-3||y>h+3)continue;
+     let alpha=a*(day?0.85:1);if(faint){alpha*=Math.max(0,Math.min(1,(z-1.1)/1.5));if(alpha<=0.01)continue}
+     const s=(faint?0.35:0.4+m*1.5)*Math.min(1.6,Math.sqrt(Math.max(z,0.6)));
+     const col=tint<0.15?'255,210,170':tint<0.3?'180,205,255':'255,255,255';
+     c.fillStyle=`rgba(${col},${alpha})`;c.beginPath();c.arc(x,y,s,0,7);c.fill()}}
+
+  // ぼんやりした天体
+  (cfg.fuzzy||[]).forEach(([fx,fy,R0,col,label,cluster])=>{const [x,y]=T(fx,fy);const R=R0*Math.max(z,0.7);
+    const fg=c.createRadialGradient(x,y,0,x,y,R*1.6);fg.addColorStop(0,`rgba(${col},.45)`);fg.addColorStop(1,`rgba(${col},0)`);c.fillStyle=fg;c.beginPath();c.arc(x,y,R*1.6,0,7);c.fill();
+    if(cluster){const r=rng(fx*1000|0);for(let i=0;i<7;i++){c.fillStyle='rgba(225,235,255,.95)';c.beginPath();c.arc(x+(r()-.5)*R*1.3,y+(r()-.5)*R*1.1,0.9+r()*0.6,0,7);c.fill()}}
+    if(scr.dataset.names==='1'&&(cluster||z>1.6)){c.font=`10px ${FONT}`;c.fillStyle='rgba(220,225,255,.85)';const tw=c.measureText(label).width;c.fillText(label,x+R+4+tw>w-4?x-R-4-tw:x+R+4,y+3)}
+  });
+
+  // 地面（下向き）
+  if(scr.dataset.ground){const hy=T(0,+scr.dataset.ground)[1];
+    if(hy<h){const gg=c.createLinearGradient(0,hy,0,h);gg.addColorStop(0,'rgba(130,75,30,0.40)');gg.addColorStop(1,'rgba(70,40,15,0.30)');c.fillStyle=gg;c.fillRect(0,Math.max(hy,0),w,h);
+      c.strokeStyle='rgba(255,190,120,0.13)';c.lineWidth=1;
+      for(let i=1;i<9;i++){const y=hy+(h-hy)*Math.pow(i/9,1.5);c.beginPath();c.moveTo(0,y);c.quadraticCurveTo(w/2,y+8,w,y);c.stroke()}
+      for(let i=-6;i<=6;i++){c.beginPath();c.moveTo(w/2+i*28,hy);c.lineTo(w/2+i*120,h);c.stroke()}
+      c.strokeStyle='rgba(255,190,110,0.95)';c.lineWidth=1.6;c.beginPath();c.moveTo(0,hy);c.lineTo(w,hy);c.stroke();
+      c.font=`bold 11px ${FONT}`;c.fillStyle='#ffc27a';c.fillText('地平線',8,hy-6);
+      c.font=`11px ${FONT}`;(cfg.horizonDirs||[]).forEach(([t,x])=>{const px=cx+(x-.5)*w*z;c.fillText(t,px-c.measureText(t).width/2,hy+15)});
+      c.font=`10px ${FONT}`;c.fillStyle='rgba(255,194,122,.8)';c.fillText('↓ ここから下は地球の向こう側',w-150,hy-6);
+    }}
+
+  // 天の南極
+  if(cfg.pole){const [x,y]=T(...cfg.pole);c.strokeStyle='rgba(255,194,122,.8)';c.lineWidth=1;c.beginPath();c.arc(x,y,7,0,7);c.moveTo(x-12,y);c.lineTo(x+12,y);c.moveTo(x,y-12);c.lineTo(x,y+12);c.stroke();
+    c.font=`10px ${FONT}`;c.fillStyle='#ffc27a';c.fillText('天の南極',x+10,y+16)}
+
+  const P=k=>{const s=cfg.stars[k];return T(s[0],s[1])};
+  const cons=scr.dataset.cons==='1';
+  // 星座線
+  if(cons){
+    c.strokeStyle='rgba(130,185,255,.6)';c.lineWidth=1.2;
+    cfg.lines.forEach(([a,b])=>{const [x1,y1]=P(a),[x2,y2]=P(b);const L=Math.hypot(x2-x1,y2-y1);const gap=Math.min(6,L/3);const ux=(x2-x1)/L,uy=(y2-y1)/L;
+      c.beginPath();c.moveTo(x1+ux*gap,y1+uy*gap);c.lineTo(x2-ux*gap,y2-uy*gap);c.stroke()});
+    if(cfg.tri){c.save();c.setLineDash([4,5]);c.strokeStyle='rgba(255,215,140,.55)';c.beginPath();const ps=cfg.tri.map(P);c.moveTo(...ps[0]);c.lineTo(...ps[1]);c.lineTo(...ps[2]);c.closePath();c.stroke();c.restore();
+      const [tx,ty]=T(cfg.triLabel[0],cfg.triLabel[1]);c.font=`10.5px ${FONT}`;c.fillStyle='rgba(255,215,140,.9)';c.fillText(cfg.triLabel[2],tx,ty)}
+  }
+  // 明るい星
+  Object.values(cfg.stars).forEach(([sx,sy,s0,col,name,dx,dy])=>{const [x,y]=T(sx,sy);const s=s0*Math.min(1.5,Math.sqrt(Math.max(z,0.6)));
+    const bg=c.createRadialGradient(x,y,0,x,y,s*5);bg.addColorStop(0,`rgba(${col},.95)`);bg.addColorStop(.25,`rgba(${col},.35)`);bg.addColorStop(1,`rgba(${col},0)`);
+    c.fillStyle=bg;c.beginPath();c.arc(x,y,s*5,0,7);c.fill();c.fillStyle='#fff';c.beginPath();c.arc(x,y,s*.9,0,7);c.fill();
+    if(name&&scr.dataset.names==='1'){c.font=`10.5px ${FONT}`;c.fillStyle='#ffe7ad';c.fillText(name,x+(dx??9),y+(dy??4))}
+  });
+  // 星座名
+  if(cons){c.font=`bold 12.5px ${FONT}`;c.fillStyle='#9cc7ff';cfg.cons.forEach(([t,x,y])=>{const [px,py]=T(x,y);c.fillText(t,px,py)})}
+
+  // 太陽
+  if(cfg.sun){const [x,y]=T(...cfg.sun);c.fillStyle='#ffd36e';c.beginPath();c.arc(x,y,9,0,7);c.fill();
+    c.strokeStyle='#ffd36e';c.lineWidth=2;c.lineCap='round';for(let i=0;i<8;i++){const a=i*Math.PI/4;c.beginPath();c.moveTo(x+Math.cos(a)*13,y+Math.sin(a)*13);c.lineTo(x+Math.cos(a)*18,y+Math.sin(a)*18);c.stroke()}
+    c.font=`bold 11px ${FONT}`;c.fillStyle='#ffe08a';c.fillText('太陽',x+22,y-2);c.font=`10px ${FONT}`;c.fillText('直接見ないで',x+22,y+12)}
+}
+
+function drawCompass(scr){
+  const cv=scr.querySelector('canvas.compass');if(!cv)return;const [c,w,h]=setup(cv);const head=+scr.dataset.head;
+  const span=90/Math.max(0.5,Math.min(scr._st.z,3)); // 拡大中は目盛りも細かく
+  const names={0:'北',45:'北東',90:'東',135:'南東',180:'南',225:'南西',270:'西',315:'北西'};
+  c.fillStyle='rgba(10,14,34,.55)';c.beginPath();c.roundRect(0,0,w,h,8);c.fill();
+  for(let d=Math.floor((head-span/2)/5)*5;d<=head+span/2;d+=5){const x=w/2+(d-head)/span*w;const dd=((d%360)+360)%360;
+    const big=dd%45===0;c.strokeStyle=big?'rgba(255,255,255,.9)':'rgba(255,255,255,.4)';c.lineWidth=1;c.beginPath();c.moveTo(x,h);c.lineTo(x,h-(big?9:dd%15===0?6:3));c.stroke();
+    if(big){c.font=`bold 10px ${FONT}`;c.fillStyle=dd===0?'#ff8a7a':'#fff';const t=names[dd];c.fillText(t,x-c.measureText(t).width/2,11)}}
+  c.fillStyle='#ffd36e';c.beginPath();c.moveTo(w/2-5,h);c.lineTo(w/2+5,h);c.lineTo(w/2,h-7);c.fill();
+}
+
+function updateZoomUI(scr){
+  const z=scr._st.z;const box=scr.querySelector('.zoom');if(!box)return;
+  box.querySelector('.val').textContent='×'+z.toFixed(1);
+  box.querySelector('.fov').textContent='視野 '+Math.round(60/z)+'°';
+  const t=Math.log(z/0.5)/Math.log(8/0.5);box.querySelector('.knob').style.top=((1-t)*100)+'%';
+}
+function render(scr){drawSky(scr);drawCompass(scr);updateZoomUI(scr)}
+
+// ---- ①の背景 ----
+(function(){const s1=document.getElementById('s1');s1.dataset.cfg='winter';s1._st={z:1,cx:.5,cy:.5};drawSky(s1)})();
+
+// ---- ②〜⑥：拡大・縮小 ----
+document.querySelectorAll('.sky-screen').forEach(scr=>{
+  const z0=+(scr.dataset.zoom||1);
+  scr._st={z:z0,cx:+(scr.dataset.cx||.5),cy:+(scr.dataset.cy||.5)};
+  const init={...scr._st};
+  render(scr);
+  const box=scr.querySelector('.zoom');let timer;
+  const show=()=>{if(!box)return;box.classList.remove('hide');clearTimeout(timer);timer=setTimeout(()=>{if(scr._st.z===1)box.classList.add('hide')},2500);const h=scr.querySelector('.pinch');if(h)h.style.display='none'};
+  const setZ=z=>{scr._st.z=Math.max(0.5,Math.min(8,z));render(scr);show()};
+  scr.addEventListener('wheel',e=>{e.preventDefault();setZ(scr._st.z*Math.exp(-e.deltaY*(e.ctrlKey?0.01:0.0015)))},{passive:false});
+  scr.addEventListener('dblclick',()=>{scr._st={...init,z:1};render(scr);show()});
+  // タッチ（2本指）
+  const pts=new Map();let d0=0,zs=1;
+  scr.addEventListener('pointerdown',e=>{pts.set(e.pointerId,[e.clientX,e.clientY]);if(pts.size===2){const [a,b]=[...pts.values()];d0=Math.hypot(a[0]-b[0],a[1]-b[1]);zs=scr._st.z}});
+  scr.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;pts.set(e.pointerId,[e.clientX,e.clientY]);if(pts.size===2&&d0){const [a,b]=[...pts.values()];setZ(zs*Math.hypot(a[0]-b[0],a[1]-b[1])/d0)}});
+  const up=e=>{pts.delete(e.pointerId);if(pts.size<2)d0=0};
+  scr.addEventListener('pointerup',up);scr.addEventListener('pointercancel',up);
+});
+</script>
+</body>
+</html>
