@@ -1,7 +1,7 @@
 'use strict';
 const tr = T;   // starFacts など T が別の意味で使われる場所用
 // 版の番号（公開する前に node tools/bump-version.mjs で上げる）
-const APP_VERSION = '2026-11-30.16';
+const APP_VERSION = '2026-11-30.17';
 // 星空ビュー（試作）本体
 const $ = id => document.getElementById(id);
 const cv = $('sky'), ctx = cv.getContext('2d');
@@ -67,7 +67,7 @@ let deep = null, deepLoading = false;
 function ensureDeep() {
   if (deep || deepLoading) return;
   deepLoading = true;
-  fetch('stars-deep.json?v=2026-11-30.16').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
+  fetch('stars-deep.json?v=2026-11-30.17').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
     .catch(() => { deepLoading = false; });
 }
 const view = { lim: 5.5, M: null };
@@ -1188,9 +1188,9 @@ function getLocation() {
 
 // ---- 歩きの検知：加速度の大きさ（重力込み）から、歩くときの規則的な上下の揺れを数える ----
 // スマホを回す・傾けるだけでは重力込みの大きさはほぼ変わらない（約9.8）ので数えない。
-// 1歩 = 揺れの山（基準から +0.8 m/s² 以上、前の山から0.3秒以上あける）。
-// 直近5秒に6歩以上・最初から最後まで3秒以上・歩く速さの間隔（平均0.35〜1秒）で、そろっている（ばらつき25%未満）→ 暗くする。
-// さらに揺れの波そのものが1歩の間隔でくり返しているか（自己相関 0.45 以上）も見て、乗り物の不規則な振動と見分ける。最後の1歩から2秒で戻す
+// 1歩 = 揺れの山（基準から +0.6 m/s² 以上、前の山から0.3秒以上あける）。
+// 続けて4歩以上（直近の最大6歩で見る）・歩く速さの間隔（平均0.35〜1秒）で、そろっている（ばらつき25%未満）→ 暗くする（利用者の指定で4歩。歩き始めて約1.5〜2.5秒）。
+// さらに揺れの波そのものが1歩の間隔でくり返しているか（数えた歩の範囲だけで、1歩の間隔ずらしたときの自己相関 0.7 以上）も見て、見回しや乗り物の不規則な振動と見分ける。最後の1歩から2秒で戻す
 const walk = { on: true, base: null, y: 0, p1: 0, p2: 0, t: 0, steps: [], walking: false, last: 0, events: 0, buf: [], per: 0 };
 try { walk.on = localStorage.getItem('hoshizora.walk') !== 'off'; } catch (e) { }
 $('setWalk').checked = walk.on;
@@ -1205,25 +1205,26 @@ function onMotion(e) {
   walk.base += (m - walk.base) * Math.min(1, dt / 1.0);          // ゆっくりした基準（約9.8）
   walk.y += (m - walk.base - walk.y) * Math.min(1, dt / 0.05);   // 細かい震えをならす
   // 山を見つける（1つ前が両隣より高く、しきい値を超えている）
-  if (walk.p1 > 0.8 && walk.p1 >= walk.p2 && walk.p1 > walk.y && now - walk.last > 0.3) { walk.last = now; walk.steps.push(now); }
+  if (walk.p1 > 0.6 && walk.p1 >= walk.p2 && walk.p1 > walk.y && now - walk.last > 0.3) { walk.last = now; walk.steps.push(now); }
   walk.p2 = walk.p1; walk.p1 = walk.y;
   walk.buf.push(now, walk.y); while (walk.buf.length && now - walk.buf[0] > 5) walk.buf.splice(0, 2);
   while (walk.steps.length && now - walk.steps[0] > 5) walk.steps.shift();
   if (!walk.on) return;
   if (walk.walking) { if (now - walk.last > 2) setWalking(false); return; }
-  const s = walk.steps; if (s.length < 6 || now - walk.last > 1) return;
+  const s = walk.steps.slice(-6); if (s.length < 4 || now - walk.last > 1) return;
   const iv = s.slice(1).map((t, i) => t - s[i]), mean = iv.reduce((x, y) => x + y, 0) / iv.length;
   const sd = Math.sqrt(iv.reduce((x, y) => x + (y - mean) ** 2, 0) / iv.length);
-  if (s[s.length - 1] - s[0] >= 3 && mean > 0.35 && mean < 1.0 && sd / mean < 0.25 && Math.max(...iv) < 1.2) { walk.per = periodicity(); if (walk.per > 0.45) setWalking(true); }
+  if (s[s.length - 1] - s[0] >= 1.05 && mean > 0.35 && mean < 1.0 && sd / mean < 0.25 && Math.max(...iv) < 1.2) { walk.per = periodicity(s[0] - 0.2, mean); if (walk.per > 0.7) setWalking(true); }
 }
-// 直近5秒の揺れを 0.02秒ごとに並べ直し、0.35〜1秒ずらしたときにどれだけ重なるか（1 = 同じ波のくり返し、0 = 無関係）
-function periodicity() {
-  const b = walk.buf, n = b.length / 2; if (n < 30) return 0;
+// 数えた歩の範囲（from 以降）の揺れを 0.02秒ごとに並べ直し、1歩の間隔（period）くらいずらしたときにどれだけ重なるか（1 = 同じ波のくり返し、0 = 無関係）
+function periodicity(from, period) {
+  let i0 = 0; while (i0 < walk.buf.length && walk.buf[i0] < from) i0 += 2;
+  const b = walk.buf.slice(i0), n = b.length / 2; if (n < 30) return 0;
   const t0 = b[0], t1 = b[b.length - 2], step = 0.02, x = [];
   for (let t = t0, j = 0; t <= t1; t += step) { while (j < n - 2 && b[(j + 1) * 2] < t) j++; const ta = b[j * 2], tb = b[j * 2 + 2], k = tb > ta ? (t - ta) / (tb - ta) : 0; x.push(b[j * 2 + 1] + (b[j * 2 + 3] - b[j * 2 + 1]) * clamp(k, 0, 1)); }
   const m = x.reduce((p, q) => p + q, 0) / x.length; for (let i = 0; i < x.length; i++) x[i] -= m;
   let best = 0;
-  for (let L = Math.round(0.35 / step); L <= Math.round(1.0 / step) && L < x.length - 20; L++) {
+  for (let L = Math.round(period * 0.8 / step); L <= Math.round(period * 1.2 / step) && L < x.length - 20; L++) {   // 数えた歩の間隔のまわりだけ
     let sxy = 0, sxx = 0, syy = 0;
     for (let i = 0; i + L < x.length; i++) { sxy += x[i] * x[i + L]; sxx += x[i] * x[i]; syy += x[i + L] * x[i + L]; }
     const r = sxy / Math.sqrt(sxx * syy || 1); if (r > best) best = r;
