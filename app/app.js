@@ -1,6 +1,7 @@
 'use strict';
+const tr = T;   // starFacts など T が別の意味で使われる場所用
 // 版の番号（公開する前に node tools/bump-version.mjs で上げる）
-const APP_VERSION = '2026-11-30.11';
+const APP_VERSION = '2026-11-30.12';
 // 星空ビュー（試作）本体
 const $ = id => document.getElementById(id);
 const cv = $('sky'), ctx = cv.getContext('2d');
@@ -9,7 +10,7 @@ let W = 0, H = 0, DPR = 1;
 
 const BASEFOV = 60, MINFOV = 2, MAXFOV = 120;   // 拡大は ×30（視野2°）まで
 const st = {
-  lat: 35.68, lon: 139.77, locSrc: '仮：東京',
+  lat: 35.68, lon: 139.77, locSrc: T('仮：東京', 'default: Tokyo'),
   timeOffset: 0,          // 分
   fov: BASEFOV,           // 縦の視野（度）
   showCons: false, showNames: false, camera: false,
@@ -64,7 +65,7 @@ let deep = null, deepLoading = false;
 function ensureDeep() {
   if (deep || deepLoading) return;
   deepLoading = true;
-  fetch('stars-deep.json?v=2026-11-30.11').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
+  fetch('stars-deep.json?v=2026-11-30.12').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
     .catch(() => { deepLoading = false; });
 }
 const view = { lim: 5.5, M: null };
@@ -92,8 +93,8 @@ function forVisibleStars(fn) {
 function starFacts(S, k) {
   const ci = S.ci[k] === 999 ? null : S.ci[k] / 100;
   const T = ci == null ? null : Math.round(4600 * (1 / (0.92 * ci + 1.7) + 1 / (0.92 * ci + 0.62)) / 100) * 100;
-  const colorName = T == null ? '' : T > 10000 ? '青白い' : T > 7500 ? '白い' : T > 6000 ? '黄色みがかった白' : T > 5200 ? '黄色い' : T > 3700 ? 'オレンジ色の' : '赤い';
-  return { mag: S.mag[k], ci, T, colorName, distLy: S.dist[k] || null, con: CON_JA[CON_LIST[S.con[k]]] };
+  const colorName = T == null ? '' : T > 10000 ? tr('青白い', 'blue-white') : T > 7500 ? tr('白い', 'white') : T > 6000 ? tr('黄色みがかった白', 'yellowish-white') : T > 5200 ? tr('黄色い', 'yellow') : T > 3700 ? tr('オレンジ色の', 'orange') : tr('赤い', 'red');
+  return { mag: S.mag[k], ci, T, colorName, distLy: S.dist[k] || null, con: conName(CON_LIST[S.con[k]]) };
 }
 const consOf = {};
 CONSTELLATIONS.forEach(c => {
@@ -116,15 +117,15 @@ const probeById = Object.fromEntries(probeData.map(p => [p.id, p]));
 // 距離の表し方（au → km と光の時間）
 function distText(au) {
   const km = au * 1.495979e8, sec = au * 499.005;
-  const kmT = km >= 1e8 ? `約${(km / 1e8).toFixed(km >= 1e9 ? 0 : 1)}億km` : `約${Math.round(km / 1e4).toLocaleString()}万km`;
-  const lt = sec < 3600 ? `光で約${Math.round(sec / 60)}分` : sec < 86400 * 2 ? `光で約${(sec / 3600).toFixed(1)}時間` : `光で約${(sec / 86400).toFixed(1)}日`;
-  return `地球から ${au.toFixed(au < 10 ? 2 : 1)} au（${kmT}・${lt}）`;
+  const kmT = LANG === 'en' ? (km >= 1e9 ? `about ${(km / 1e9).toFixed(1)} billion km` : `about ${(km / 1e6).toFixed(km >= 1e8 ? 0 : 1)} million km`) : km >= 1e8 ? `約${(km / 1e8).toFixed(km >= 1e9 ? 0 : 1)}億km` : `約${Math.round(km / 1e4).toLocaleString()}万km`;
+  const lt = sec < 3600 ? T(`光で約${Math.round(sec / 60)}分`, `${Math.round(sec / 60)} light-minutes`) : sec < 86400 * 2 ? T(`光で約${(sec / 3600).toFixed(1)}時間`, `${(sec / 3600).toFixed(1)} light-hours`) : T(`光で約${(sec / 86400).toFixed(1)}日`, `${(sec / 86400).toFixed(1)} light-days`);
+  return T(`地球から ${au.toFixed(au < 10 ? 2 : 1)} au（${kmT}・${lt}）`, `${au.toFixed(au < 10 ? 2 : 1)} au from Earth (${kmT}, ${lt})`);
 }
 // 拡大すると形が見える天体（deep.js：位置と大きさ、deep-info.js：名前と説明、deep-images.js：写真）
 const deepData = DEEP.map(o => {
   const info = DEEP_INFO[o.id] || {}, typeInfo = DEEP_TYPE[o.type] || DEEP_TYPE.Other;
   const v = eqVec(o.ra, o.dec), east = norm(cross([0, 0, 1], v)), north = cross(v, east);
-  return { ...o, v, east, north, info, typeInfo, name: info.ja || o.id, p: null, enu: null, img: null, imgState: 0, drawn: false };
+  return { ...o, v, east, north, info, typeInfo, name: LANG === 'en' ? (info.en || o.en || o.id) : (info.ja || o.id), p: null, enu: null, img: null, imgState: 0, drawn: false };
 });
 const deepById = Object.fromEntries(deepData.map(o => [o.id, o]));
 const fmtArc = arcmin => arcmin >= 60 ? `${(arcmin / 60).toFixed(1)}°` : `${Math.round(arcmin)}′`;
@@ -331,21 +332,21 @@ function quatView(q, inverse) {
 function decideQuat(q) {
   const now = performance.now();
   if (!qs.startT) qs.startT = now;
-  if (now - qs.startT > 2000) { qs.conv = 1; qs.decided = '時間切れ（規格どおり）'; return; }
+  if (now - qs.startT > 2000) { qs.conv = 1; qs.decided = T('時間切れ（規格どおり）', 'timed out (standard)'); return; }
   const e = sens.eulerAbs; if (!e || now - sens.eulerAbsT > 300) return;
   const a = quatView(q, false), b = quatView(q, true);
   const errA = Math.abs(a.U[2] - e.U[2]) + Math.abs(a.R[2] - e.R[2]) + Math.abs(a.F[2] - e.F[2]);
   const errB = Math.abs(b.U[2] - e.U[2]) + Math.abs(b.R[2] - e.R[2]) + Math.abs(b.F[2] - e.F[2]);
   if (Math.abs(errA - errB) < 0.3) return;   // 見分けがつかない姿勢
-  if (errA < errB && errA < 0.2) { qs.votes = Math.max(0, qs.votes) + 1; if (qs.votes >= 3) { qs.conv = 1; qs.decided = '確認済み（そのまま）'; } }
-  else if (errB < errA && errB < 0.2) { qs.votes = Math.min(0, qs.votes) - 1; if (qs.votes <= -3) { qs.conv = -1; qs.decided = '確認済み（逆向き）'; } }
+  if (errA < errB && errA < 0.2) { qs.votes = Math.max(0, qs.votes) + 1; if (qs.votes >= 3) { qs.conv = 1; qs.decided = T('確認済み（そのまま）', 'confirmed (normal)'); } }
+  else if (errB < errA && errB < 0.2) { qs.votes = Math.min(0, qs.votes) - 1; if (qs.votes <= -3) { qs.conv = -1; qs.decided = T('確認済み（逆向き）', 'confirmed (inverse)'); } }
 }
 function startQuatSensors() {
-  if (!('RelativeOrientationSensor' in window) || !('AbsoluteOrientationSensor' in window)) { qs.error = 'この端末・ブラウザでは使えない'; return; }
+  if (!('RelativeOrientationSensor' in window) || !('AbsoluteOrientationSensor' in window)) { qs.error = T('この端末・ブラウザでは使えない', 'not available on this device/browser'); return; }
   try {
     const opt = { frequency: 60, referenceFrame: 'screen' };
     const rel = new RelativeOrientationSensor(opt), abs = new AbsoluteOrientationSensor(opt);
-    const stop = ev => { qs.on = false; qs.error = (ev && ev.error && (ev.error.name || ev.error.message)) || 'エラー'; try { rel.stop(); abs.stop(); } catch (e) { } };
+    const stop = ev => { qs.on = false; qs.error = (ev && ev.error && (ev.error.name || ev.error.message)) || T('エラー', 'error'); try { rel.stop(); abs.stop(); } catch (e) { } };
     rel.addEventListener('error', stop); abs.addEventListener('error', stop);
     abs.addEventListener('reading', () => {
       if (!abs.quaternion) return;
@@ -577,8 +578,8 @@ function draw(M, jd) {
     ctx.fillStyle = '#ffd36e'; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
     ctx.strokeStyle = '#ffd36e'; ctx.lineWidth = 2; ctx.lineCap = 'round';
     for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * (r + 4), y + Math.sin(a) * (r + 4)); ctx.lineTo(x + Math.cos(a) * (r + 10), y + Math.sin(a) * (r + 10)); ctx.stroke(); }
-    ctx.font = `bold 12px ${FONT}`; ctx.fillStyle = '#ffe08a'; ctx.fillText('太陽', x + r + 14, y - 2);
-    ctx.font = `10.5px ${FONT}`; ctx.fillText('直接見ないで', x + r + 14, y + 12);
+    ctx.font = `bold 12px ${FONT}`; ctx.fillStyle = '#ffe08a'; ctx.fillText(T('太陽', 'Sun'), x + r + 14, y - 2);
+    ctx.font = `10.5px ${FONT}`; ctx.fillText(T('直接見ないで', "Don't look directly"), x + r + 14, y + 12);
     picks.push({ kind: 'sun', id: 'sun', x, y, r: r + 10, pri: 3 });
   }
 
@@ -627,7 +628,7 @@ function draw(M, jd) {
       ctx.fillStyle = '#f4efd8'; ctx.beginPath(); litPath(); ctx.fill();
       ctx.restore();
     }
-    ctx.font = `bold 12px ${FONT}`; ctx.fillStyle = '#f4efd8'; ctx.fillText('月', x + r + 6, y + 4);
+    ctx.font = `bold 12px ${FONT}`; ctx.fillStyle = '#f4efd8'; ctx.fillText(T('月', 'Moon'), x + r + 6, y + 4);
     picks.push({ kind: 'moon', id: 'moon', x, y, r: r + 8, pri: 3 });
   }
 
@@ -746,18 +747,18 @@ function frame() {
   if (dtext !== lastDir) {
     lastDir = dtext;
     $('dirText').textContent = `${dirName(az)} ${Math.round(az)}°`;
-    $('altText').textContent = `高さ ${alt >= 0 ? '+' : '−'}${Math.abs(Math.round(alt))}°${alt < 0 ? '（地面の下）' : ''}`;
+    $('altText').textContent = T(`高さ ${alt >= 0 ? '+' : '−'}${Math.abs(Math.round(alt))}°${alt < 0 ? '（地面の下）' : ''}`, `Alt ${alt >= 0 ? '+' : '−'}${Math.abs(Math.round(alt))}°${alt < 0 ? ' (below ground)' : ''}`);
     $('dir').classList.toggle('warm', alt < 0);
   }
 
-  const w = `${fmtLat(st.lat)} ${fmtLon(st.lon)}（${st.locSrc}）・ ${fmtTime(now)}${st.timeOffset ? '（' + fmtOffset(st.timeOffset) + '）' : '（いま）'}`;
+  const w = T(`${fmtLat(st.lat)} ${fmtLon(st.lon)}（${st.locSrc}）・ ${fmtTime(now)}${st.timeOffset ? '（' + fmtOffset(st.timeOffset) + '）' : '（いま）'}`, `${fmtLat(st.lat)} ${fmtLon(st.lon)} (${st.locSrc}) · ${fmtTime(now)}${st.timeOffset ? ' (' + fmtOffset(st.timeOffset) + ')' : ' (now)'}`);
   if (w !== lastWhere) { lastWhere = w; $('where').textContent = w; $('where').classList.toggle('shift', !!st.timeOffset); }
 
   let b = '';
   const panelOpen = !$('sheet').classList.contains('hide') || !$('timePanel').classList.contains('hide') || !$('setPanel').classList.contains('hide') || !$('searchPanel').classList.contains('hide');
   if (!panelOpen) {
-    if (V.F[2] < -0.15) b = 'warm|<b>地面の下を透かして表示中</b><br>地球の反対側の空が見えています';
-    else if (info.day) b = '|<b>いまは昼です</b><br>明るくて見えない星を、計算で表示しています';
+    if (V.F[2] < -0.15) b = T('warm|<b>地面の下を透かして表示中</b><br>地球の反対側の空が見えています', 'warm|<b>Seeing through the ground</b><br>This is the sky on the other side of Earth');
+    else if (info.day) b = T('|<b>いまは昼です</b><br>明るくて見えない星を、計算で表示しています', '|<b>It is daytime</b><br>Showing the stars hidden by daylight, by calculation');
   }
   if (b !== lastBadge) {
     lastBadge = b; const el = $('badge');
@@ -767,20 +768,20 @@ function frame() {
 
 const pad = n => String(n).padStart(2, '0');
 function fmtTime(d) { return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`; }
-function fmtOffset(m) { const s = m > 0 ? '＋' : '−'; m = Math.abs(m); const d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60), mi = m % 60; return s + (d ? d + '日' : '') + (h ? h + '時間' : '') + (mi ? mi + '分' : ''); }
+function fmtOffset(m) { const s = m > 0 ? '＋' : '−'; m = Math.abs(m); const d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60), mi = m % 60; return LANG === 'en' ? s + [d ? d + ' d' : '', h ? h + ' h' : '', mi ? mi + ' min' : ''].filter(Boolean).join(' ') : s + (d ? d + '日' : '') + (h ? h + '時間' : '') + (mi ? mi + '分' : ''); }
 function fmtLat(v) { return `${Math.abs(v).toFixed(1)}°${v >= 0 ? 'N' : 'S'}`; }
 function fmtLon(v) { return `${Math.abs(v).toFixed(1)}°${v >= 0 ? 'E' : 'W'}`; }
 
 // ---- 天体の説明 ----
 function where(v) {
   const { az, alt } = azAlt(v);
-  return `いま ${dirName(az)} ${Math.round(az)}°・高さ ${alt >= 0 ? '+' : '−'}${Math.abs(Math.round(alt))}°` + (alt < 0 ? '<br>（地平線の下：地球の向こう側にあります）' : '');
+  return T(`いま ${dirName(az)} ${Math.round(az)}°・高さ ${alt >= 0 ? '+' : '−'}${Math.abs(Math.round(alt))}°`, `Now ${dirName(az)} ${Math.round(az)}°, alt ${alt >= 0 ? '+' : '−'}${Math.abs(Math.round(alt))}°`) + (alt < 0 ? T('<br>（地平線の下：地球の向こう側にあります）', '<br>(below the horizon — on the other side of Earth)') : '');
 }
 function factsText(f) {
   const parts = [];
-  if (f.distLy) parts.push(`距離 約${f.distLy >= 1000 ? Math.round(f.distLy / 100) * 100 : f.distLy}光年`);
-  if (f.T) parts.push(`${f.colorName}星（表面温度 約${f.T.toLocaleString()}度）`);
-  return parts.length ? '・' + parts.join('・') : '';
+  if (f.distLy) { const ly = f.distLy >= 1000 ? Math.round(f.distLy / 100) * 100 : f.distLy; parts.push(T(`距離 約${ly}光年`, `about ${ly.toLocaleString('en')} light-years away`)); }
+  if (f.T) parts.push(T(`${f.colorName}星（表面温度 約${f.T.toLocaleString()}度）`, `${f.colorName} star (surface about ${f.T.toLocaleString('en')} K)`));
+  return parts.length ? T('・', ' · ') + parts.join(T('・', ' · ')) : '';
 }
 // ---- 説明の写真・図 ----
 // 放射補正（目に見える光と、全体の光の比）を黒体で近似する。太陽で -0.07 になるようにそろえる
@@ -807,11 +808,11 @@ function figStar(box, f, col, known) {
   const R = known || (f.T && f.T >= 4000 ? estRadius(f) : null);
   const { x, w, h } = figCanvas(box), sunR = 9, cy = h / 2;
   x.fillStyle = '#ffd36e'; x.beginPath(); x.arc(32, cy, sunR, 0, 7); x.fill();
-  x.font = `10.5px ${FONT}`; x.fillStyle = '#ffe7ad'; x.fillText('太陽', 21, cy + sunR + 15);
+  x.font = `10.5px ${FONT}`; x.fillStyle = '#ffe7ad'; x.fillText(T('太陽', 'Sun'), 21, cy + sunR + 15);
   x.fillStyle = `rgb(${col})`;
   if (R == null) {
     x.beginPath(); x.arc(w / 2 + 20, cy, 18, 0, 7); x.fill();
-    x.font = `11px ${FONT}`; x.fillStyle = '#cfd6ff'; x.fillText(f.T && f.T < 4000 ? '赤い星は大きさの推定がむずかしいため省略' : '距離が不確かなため、大きさは出せません', 62, h - 10);
+    x.font = `11px ${FONT}`; x.fillStyle = '#cfd6ff'; x.fillText(f.T && f.T < 4000 ? T('赤い星は大きさの推定がむずかしいため省略', 'Size not estimated (unreliable for red stars)') : T('距離が不確かなため、大きさは出せません', 'Size unknown (distance uncertain)'), 62, h - 10);
     return;
   }
   const r = sunR * R, left = 70;
@@ -819,10 +820,10 @@ function figStar(box, f, col, known) {
   g.addColorStop(0, `rgba(${col},1)`); g.addColorStop(0.85, `rgba(${col},.9)`); g.addColorStop(1, `rgba(${col},.55)`);
   x.fillStyle = g; x.beginPath(); x.arc(left + r, cy, Math.max(r, 1.2), 0, 7); x.fill();
   x.font = `bold 12px ${FONT}`; x.fillStyle = '#fff'; x.textAlign = 'right';
-  const t1 = `直径は太陽の約${fmtTimes(R)}倍`;
+  const t1 = T(`直径は太陽の約${fmtTimes(R)}倍`, `About ${fmtTimes(R)}× the Sun's diameter`);
   x.shadowColor = '#000'; x.shadowBlur = 4;
-  x.fillText(t1, w - 8, 18); x.font = `10px ${FONT}`; x.fillText(known ? '（知られているおおよその値）' : '（明るさ・距離・色からの推定）', w - 8, 32);
-  if (r > h * 0.45) x.fillText('大きすぎて枠に入りきりません →', w - 8, h - 10);
+  x.fillText(t1, w - 8, 18); x.font = `10px ${FONT}`; x.fillText(known ? T('（知られているおおよその値）', '(approximate known value)') : T('（明るさ・距離・色からの推定）', '(estimated from brightness, distance and color)'), w - 8, 32);
+  if (r > h * 0.45) x.fillText(T('大きすぎて枠に入りきりません →', 'Too large to fit →'), w - 8, h - 10);
 }
 function figChart(box, lines) {
   const { x, w, h } = figCanvas(box);
@@ -837,7 +838,7 @@ function figChart(box, lines) {
   for (const [a, b] of lines) { const pa = P(a), pb = P(b); x.moveTo(pa[0], pa[1]); x.lineTo(pb[0], pb[1]); }
   x.stroke();
   for (const id of ids) { const s0 = starById[id], [px, py] = P(id); x.fillStyle = `rgb(${s0.col})`; x.beginPath(); x.arc(px, py, Math.max(1.4, (4.6 - s0.mag) * 0.9), 0, 7); x.fill(); }
-  x.font = `9.5px ${FONT}`; x.fillStyle = 'rgba(220,225,255,.6)'; x.fillText('↑北  ←東（空を見上げたときの向き）', 8, h - 8);
+  x.font = `9.5px ${FONT}`; x.fillStyle = 'rgba(220,225,255,.6)'; x.fillText(T('↑北  ←東（空を見上げたときの向き）', '↑N  ←E (as seen in the sky)'), 8, h - 8);
 }
 function figMoon(box) {
   const { x, w, h } = figCanvas(box), r = h * 0.38, cx = w / 2, cy = h / 2, mi = moonInfo;
@@ -847,7 +848,7 @@ function figMoon(box) {
   x.fillStyle = '#f4efd8'; x.beginPath(); x.arc(0, 0, r, -Math.PI / 2, Math.PI / 2);
   if (k > 0) x.ellipse(0, 0, r * k, r, 0, Math.PI / 2, -Math.PI / 2, true); else x.ellipse(0, 0, r * -k, r, 0, Math.PI / 2, Math.PI * 1.5, false);
   x.fill(); x.restore();
-  x.font = `11px ${FONT}`; x.fillStyle = '#ffe7ad'; x.fillText(`いまの月（月齢 ${mi.age.toFixed(1)}）`, 8, 16);
+  x.font = `11px ${FONT}`; x.fillStyle = '#ffe7ad'; x.fillText(T(`いまの月（月齢 ${mi.age.toFixed(1)}）`, `The Moon now (age ${mi.age.toFixed(1)} days)`), 8, 16);
 }
 const IMG_KEY = { voyager1: 'voyager', voyager2: 'voyager', pioneer10: 'pioneer', pioneer11: 'pioneer', M31: 'm31', M42: 'm42', M45: 'm45', LMC: 'magellan', SMC: 'magellan' };
 function figPhoto(box, key, contain) {
@@ -855,7 +856,7 @@ function figPhoto(box, key, contain) {
   const img = document.createElement('img'); img.src = c.src; img.alt = ''; img.loading = 'lazy'; if (contain) img.className = 'contain';
   img.onerror = () => { box.textContent = ''; };
   const cred = document.createElement('div'); cred.className = 'cred';
-  cred.textContent = `写真: ${c.author || '不明'} ／ ${c.license}（Wikimedia Commons）`;
+  cred.textContent = T(`写真: ${c.author || '不明'} ／ ${c.license}（Wikimedia Commons）`, `Photo: ${c.author || 'unknown'} / ${c.license} (Wikimedia Commons)`);
   box.append(img, cred);
 }
 function figDeep(box, o) {
@@ -863,7 +864,7 @@ function figDeep(box, o) {
   const img = document.createElement('img'); img.src = meta.file + '?v=' + APP_VERSION; img.alt = ''; img.className = 'contain';
   img.onerror = () => { box.textContent = ''; };
   const cred = document.createElement('div'); cred.className = 'cred';
-  cred.textContent = `写真: ${DEEP_IMG_CREDIT[meta.survey]}（写真の幅 約${fmtArc(meta.fov * 60)}・北が上）`;
+  cred.textContent = T(`写真: ${DEEP_IMG_CREDIT[meta.survey]}（写真の幅 約${fmtArc(meta.fov * 60)}・北が上）`, `Image: ${DEEP_IMG_CREDIT[meta.survey].replace('（', ' (').replace('）', ')')} (width about ${fmtArc(meta.fov * 60)}, north up)`);
   box.append(img, cred);
 }
 function setFigure(hit) {
@@ -880,59 +881,59 @@ function setFigure(hit) {
     else figPhoto(box, hit.id, false);   // 太陽・惑星・有名な星雲など
   });
 }
-function seasonText(c) { return c.season === '南の空' ? '日本からは見えにくい南の空の星座' : `見ごろは${c.season}の夜`; }
+function seasonText(c) { return c.season === '南の空' ? T('日本からは見えにくい南の空の星座', 'A southern constellation, hard to see from Japan') : T(`見ごろは${c.season}の夜`, `Best seen on ${SEASON_EN[c.season] || c.season} evenings`); }
 
 function showInfo(hit) {
   let kind = '', title = '', meta = '', text = '';
   if (hit.kind === 'star' && hit.id.startsWith('ple_')) hit = { kind: 'deep', id: 'M45' };
   if (hit.kind === 'star') {
     const s = starById[hit.id], c = consOf[hit.id], f = s.core != null ? starFacts(core, s.core) : null;
-    kind = c ? c.name + 'の星' : '恒星';
-    title = s.name || (c ? c.name + 'の星' : '名前のない星');
-    meta = `明るさ ${s.mag.toFixed(1)}等${f ? factsText(f) : ''}<br>${where(s.enu)}`;
-    text = STAR_INFO[hit.id] || (c ? `${c.name}をつくる星のひとつです。${c.desc}` : '');
+    kind = c ? T(c.name + 'の星', 'Star in ' + c.name) : T('恒星', 'Star');
+    title = s.name || (c ? T(c.name + 'の星', 'Star in ' + c.name) : T('名前のない星', 'Unnamed star'));
+    meta = `${T('明るさ', 'Magnitude')} ${s.mag.toFixed(1)}${T('等', '')}${f ? factsText(f) : ''}<br>${where(s.enu)}`;
+    text = STAR_INFO[hit.id] || (c ? T(`${c.name}をつくる星のひとつです。${c.desc}`, `One of the stars of ${c.name}. ${c.desc}`) : '');
   } else if (hit.kind === 'cstar' || hit.kind === 'dstar') {
     const S = hit.kind === 'cstar' ? core : deep, k = hit.id, f = starFacts(S, k);
-    kind = '恒星'; title = `${f.con}の星`;
-    meta = `明るさ ${f.mag.toFixed(1)}等${factsText(f)}<br>${where(mulMV(lastM, [S.v[k * 3], S.v[k * 3 + 1], S.v[k * 3 + 2]]))}`;
-    text = f.mag > 6 ? '肉眼では見えない暗さの星です。双眼鏡や望遠鏡なら見えます。' : f.mag > 4.5 ? '空の暗い場所なら肉眼で見える星です。' : '';
-    text += '（データ: HYG Database）';
+    kind = T('恒星', 'Star'); title = T(`${f.con}の星`, `Star in ${f.con}`);
+    meta = `${T('明るさ', 'Magnitude')} ${f.mag.toFixed(1)}${T('等', '')}${factsText(f)}<br>${where(mulMV(lastM, [S.v[k * 3], S.v[k * 3 + 1], S.v[k * 3 + 2]]))}`;
+    text = f.mag > 6 ? T('肉眼では見えない暗さの星です。双眼鏡や望遠鏡なら見えます。', 'Too faint for the naked eye, but visible in binoculars or a telescope.') : f.mag > 4.5 ? T('空の暗い場所なら肉眼で見える星です。', 'Visible to the naked eye under dark skies.') : '';
+    text += T('（データ: HYG Database）', ' (Data: HYG Database)');
   } else if (hit.kind === 'cons') {
     const c = consById[hit.id];
-    kind = '星座'; title = c.name;
+    kind = T('星座', 'Constellation'); title = c.name;
     meta = `${seasonText(c)}<br>${where(mulMV(lastM, c.v))}`;
     text = c.desc;
   } else if (hit.kind === 'planet') {
     const pl = planetById[hit.id];
-    kind = '惑星'; title = pl.name;
+    kind = T('惑星', 'Planet'); title = pl.name;
     meta = `${distText(pl.dist)}<br>${where(pl.enu)}`;
     text = pl.desc;
   } else if (hit.kind === 'probe') {
     const pr = probeById[hit.id];
-    kind = `探査機（${pr.launch}打ち上げ）`; title = pr.name;
-    meta = `${distText(pr.dist)}<br>太陽から ${pr.sunDist.toFixed(pr.sunDist < 10 ? 2 : 1)} au ・ ${pr.status}<br>${where(pr.enu)}`;
-    text = pr.desc + '（位置は NASA/JPL の公開データから計算）';
+    kind = T(`探査機（${pr.launch}打ち上げ）`, `Spacecraft (launched ${pr.launch})`); title = pr.name;
+    meta = `${distText(pr.dist)}<br>${T('太陽から', 'From the Sun:')} ${pr.sunDist.toFixed(pr.sunDist < 10 ? 2 : 1)} au ${T('・', '·')} ${pr.status}<br>${where(pr.enu)}`;
+    text = pr.desc + T('（位置は NASA/JPL の公開データから計算）', ' (Position computed from public NASA/JPL data.)');
   } else if (hit.kind === 'ast') {
     const a = astById[hit.id];
-    kind = '星の並び（星座ではない目印）'; title = a.name;
-    meta = `見ごろは${a.season}の夜<br>${where(mulMV(lastM, a.v))}`;
+    kind = T('星の並び（星座ではない目印）', 'Asterism (a star pattern, not a constellation)'); title = a.name;
+    meta = `${T(`見ごろは${a.season}の夜`, `Best seen on ${SEASON_EN[a.season] || a.season} evenings`)}<br>${where(mulMV(lastM, a.v))}`;
     text = a.desc;
   } else if (hit.kind === 'deep') {
     const o = deepById[hit.id];
     const cat = o.cat && o.cat !== o.id && /^(NGC|IC)/.test(o.cat) ? o.cat.replace(/^(NGC|IC)0*/, '$1 ') : '';
-    kind = `${o.typeInfo.ja}・${CON_JA[o.con] || ''}`;
-    title = o.info.ja ? `${o.info.ja}（${o.id}）` : o.id + (cat ? `（${cat}）` : '');
-    meta = `明るさ ${o.mag != null ? o.mag.toFixed(1) + '等' : '—'}・大きさ 約${fmtArc(o.maj)}<br>${where(o.enu || mulMV(lastM, o.v))}`;
-    text = o.info.dja || o.typeInfo.dja;
+    kind = `${T(o.typeInfo.ja, o.typeInfo.en)}${T('・', ' in ')}${conName(o.con)}`;
+    title = LANG === 'en' ? ((o.info.en || o.en) ? `${o.info.en || o.en} (${o.id})` : o.id + (cat ? ` (${cat})` : '')) : o.info.ja ? `${o.info.ja}（${o.id}）` : o.id + (cat ? `（${cat}）` : '');
+    meta = `${T('明るさ', 'Magnitude')} ${o.mag != null ? o.mag.toFixed(1) + T('等', '') : '—'}${T('・大きさ 約', ' · size about ')}${fmtArc(o.maj)}<br>${where(o.enu || mulMV(lastM, o.v))}`;
+    text = T(o.info.dja || o.typeInfo.dja, o.info.den || o.typeInfo.den);
   } else if (hit.kind === 'sun') {
-    kind = '恒星'; title = '太陽';
-    meta = `${where(sunEnu)}<br><span class="warn-sun">本物の太陽は絶対に直接見ないでください。目を傷めます。</span>`;
-    text = '太陽系の中心にある星。地球からの距離は約1億5000万km、光が届くまで約8分20秒かかります。昼の間も、その向こうには星が並んでいます。';
+    kind = T('恒星', 'Star'); title = T('太陽', 'The Sun');
+    meta = `${where(sunEnu)}<br><span class="warn-sun">${T('本物の太陽は絶対に直接見ないでください。目を傷めます。', 'Never look directly at the real Sun. It will damage your eyes.')}</span>`;
+    text = T('太陽系の中心にある星。地球からの距離は約1億5000万km、光が届くまで約8分20秒かかります。昼の間も、その向こうには星が並んでいます。', 'The star at the center of our solar system, about 150 million km away; its light takes about 8 minutes 20 seconds to reach us. Even in daytime, the stars are still there beyond it.');
   } else if (hit.kind === 'moon') {
-    kind = '地球の衛星'; title = '月';
+    kind = T('地球の衛星', "Earth's satellite"); title = T('月', 'The Moon');
     const mi = moonInfo;
-    meta = `月齢 ${mi.age.toFixed(1)}（${moonPhaseName(mi.phase)}）・光っている部分 ${Math.round(mi.illum * 100)}%<br>${where(moonEnu)}`;
-    text = '地球のまわりを約27.3日で回る衛星で、距離は約38万km。太陽の光を反射して光り、満ち欠けは約29.5日でくり返します。いつも同じ面を地球に向けています。';
+    meta = T(`月齢 ${mi.age.toFixed(1)}（${moonPhaseName(mi.phase)}）・光っている部分 ${Math.round(mi.illum * 100)}%`, `Age ${mi.age.toFixed(1)} days (${moonPhaseName(mi.phase)}) · ${Math.round(mi.illum * 100)}% lit`) + `<br>${where(moonEnu)}`;
+    text = T('地球のまわりを約27.3日で回る衛星で、距離は約38万km。太陽の光を反射して光り、満ち欠けは約29.5日でくり返します。いつも同じ面を地球に向けています。', 'Earth\'s satellite, orbiting every 27.3 days about 380,000 km away. It shines by reflecting sunlight, goes through its phases every 29.5 days, and always shows Earth the same face.');
   }
   st.selected = { kind: hit.kind, id: hit.id };
   $('sheetKind').textContent = kind; $('sheetTitle').textContent = title; $('sheetMeta').innerHTML = meta; $('sheetText').textContent = text;
@@ -940,14 +941,14 @@ function showInfo(hit) {
   setFigure(hit);
 }
 function moonPhaseName(p) {
-  if (p < 12 || p > 348) return '新月のころ';
-  if (p < 80) return '三日月〜';
-  if (p < 100) return '上弦のころ';
-  if (p < 170) return '満月に向かう月';
-  if (p < 190) return '満月のころ';
-  if (p < 260) return '欠けていく月';
-  if (p < 280) return '下弦のころ';
-  return '細くなっていく月';
+  if (p < 12 || p > 348) return T('新月のころ', 'new moon');
+  if (p < 80) return T('三日月〜', 'waxing crescent');
+  if (p < 100) return T('上弦のころ', 'first quarter');
+  if (p < 170) return T('満月に向かう月', 'waxing gibbous');
+  if (p < 190) return T('満月のころ', 'full moon');
+  if (p < 260) return T('欠けていく月', 'waning gibbous');
+  if (p < 280) return T('下弦のころ', 'last quarter');
+  return T('細くなっていく月', 'waning crescent');
 }
 function hideSheet() { $('sheet').classList.add('hide'); st.selected = null; }
 $('sheetClose').addEventListener('click', hideSheet);
@@ -1024,14 +1025,14 @@ function onTap(x, y) {
 
 let camZoomWarned = false;
 function setFov(f) {
-  if (st.camera) { if (!camZoomWarned) { camZoomWarned = true; toast('カメラ表示中は倍率を変えられません。<br>ずれるときは「設定」でカメラの画角を合わせてください'); } return; }
+  if (st.camera) { if (!camZoomWarned) { camZoomWarned = true; toast(T('カメラ表示中は倍率を変えられません。<br>ずれるときは「設定」でカメラの画角を合わせてください', 'Zoom is fixed while the camera is on.<br>If stars are misaligned, adjust the camera field of view in Settings')); } return; }
   st.fov = clamp(f, MINFOV, MAXFOV); showZoom();
 }
 let zoomTimer = null;
 function showZoom() {
   const z = BASEFOV / curFov();
   $('zoomVal').textContent = '×' + z.toFixed(1);
-  $('zoomFov').textContent = '視野 ' + Math.round(curFov()) + '°';
+  $('zoomFov').textContent = T('視野 ', 'FOV ') + Math.round(curFov()) + '°';
   const lo = BASEFOV / MAXFOV, hi = BASEFOV / MINFOV;
   $('zoomKnob').style.top = ((1 - Math.log(z / lo) / Math.log(hi / lo)) * 100) + '%';
   $('zoom').classList.remove('hide'); clearTimeout(zoomTimer);
@@ -1047,7 +1048,7 @@ $('bSet').addEventListener('click', () => { const open = $('setPanel').classList
 $('bCam').addEventListener('click', () => { if (st.camera) stopCamera(); else startCamera(); });
 
 // 時間
-function setOffset(m) { st.timeOffset = m; $('timeSlider').value = clamp(m, -1440, 1440); $('timeLabel').textContent = m ? fmtOffset(m) : 'いま'; }
+function setOffset(m) { st.timeOffset = m; $('timeSlider').value = clamp(m, -1440, 1440); $('timeLabel').textContent = m ? fmtOffset(m) : T('いま', 'now'); }
 $('timeSlider').addEventListener('input', e => setOffset(+e.target.value));
 document.querySelectorAll('#timePanel [data-dt]').forEach(b => b.addEventListener('click', () => setOffset(st.timeOffset + +b.dataset.dt)));
 $('timeNow').addEventListener('click', () => setOffset(0));
@@ -1055,26 +1056,29 @@ setOffset(0);
 
 // 設定
 $('setOffset').addEventListener('input', e => { st.headingOffset = +e.target.value; $('offVal').textContent = (st.headingOffset > 0 ? '+' : '') + st.headingOffset + '°'; });
+// 言語（切り替えたらページを読み込み直す）
+$('setLang').value = LANG;
+$('setLang').addEventListener('change', e => { try { localStorage.setItem('hoshizora.lang', e.target.value); } catch (err) { } location.reload(); });
 $('setCamFov').addEventListener('input', e => { st.camFov = +e.target.value; $('camFovVal').textContent = st.camFov + '°'; });
 // 手ぶれ補正の強さ（次に開いたときも残す）
 try { const s = localStorage.getItem('hoshizora.stab'); if (STAB[s]) st.stab = s; } catch (e) { }
 $('setStab').value = st.stab;
 $('setStab').addEventListener('change', e => { st.stab = e.target.value; try { localStorage.setItem('hoshizora.stab', st.stab); } catch (err) { } });
 function updateSetInfo() {
-  const sensor = { fused: (qs.on ? '回転で受け取る・' : '角度で受け取る・') + 'ジャイロ＋方位の補正（北のずれ ' + (sens.yaw == null ? '—' : Math.round(sens.yaw * R2D) + '°') + '）', abs: '方位センサーのみ', rel: '北が分からないモード（補正で合わせてください）', drag: 'センサーなし（ドラッグで見回す）', none: '確認中' }[st.sensor] + (sens.ios ? '・iPhone' : '');
-  $('setInfo').textContent = `版：${APP_VERSION}
-向き：${sensor}\n場所：${fmtLat(st.lat)} ${fmtLon(st.lon)}（${st.locSrc}）\n星のデータ：${core.n.toLocaleString()}個（6.5等まで）＋拡大時 ${deep ? deep.n.toLocaleString() + "個" : "約7万5千個"}（9等まで）`;
+  const sensor = { fused: (qs.on ? T('回転で受け取る・', 'quaternion · ') : T('角度で受け取る・', 'angles · ')) + T('ジャイロ＋方位の補正（北のずれ ', 'gyro + compass correction (offset ') + (sens.yaw == null ? '—' : Math.round(sens.yaw * R2D) + '°') + T('）', ')'), abs: T('方位センサーのみ', 'compass only'), rel: T('北が分からないモード（補正で合わせてください）', 'north unknown (use heading correction)'), drag: T('センサーなし（ドラッグで見回す）', 'no sensor (drag to look around)'), none: T('確認中', 'checking') }[st.sensor] + (sens.ios ? ' · iPhone' : '');
+  $('setInfo').textContent = T(`版：${APP_VERSION}
+向き：${sensor}\n場所：${fmtLat(st.lat)} ${fmtLon(st.lon)}（${st.locSrc}）\n星のデータ：${core.n.toLocaleString()}個（6.5等まで）＋拡大時 ${deep ? deep.n.toLocaleString() + "個" : "約7万5千個"}（9等まで）`, `Version: ${APP_VERSION}\nOrientation: ${sensor}\nLocation: ${fmtLat(st.lat)} ${fmtLon(st.lon)} (${st.locSrc})\nStars: ${core.n.toLocaleString('en')} (to mag 6.5) + ${deep ? deep.n.toLocaleString('en') : 'about 75,000'} when zoomed (to mag 9)`);
 }
 // 写真の出典の一覧（設定の「出典・ライセンス」）
-const PHOTO_NAME = { moon: '月の表面', sun: '太陽', mercury: '水星', venus: '金星', mars: '火星', jupiter: '木星', saturn: '土星', uranus: '天王星', neptune: '海王星', m45: 'すばる', m42: 'オリオン大星雲', m31: 'アンドロメダ銀河', magellan: '大・小マゼラン雲', voyager: 'ボイジャー', pioneer: 'パイオニア', newhorizons: 'ニュー・ホライズンズ', parker: 'パーカー・ソーラー・プローブ', solarorbiter: 'ソーラー・オービター' };
+const PHOTO_NAME = LANG === 'en' ? { moon: 'Moon surface', sun: 'Sun', mercury: 'Mercury', venus: 'Venus', mars: 'Mars', jupiter: 'Jupiter', saturn: 'Saturn', uranus: 'Uranus', neptune: 'Neptune', m45: 'Pleiades', m42: 'Orion Nebula', m31: 'Andromeda Galaxy', magellan: 'Magellanic Clouds', voyager: 'Voyager', pioneer: 'Pioneer', newhorizons: 'New Horizons', parker: 'Parker Solar Probe', solarorbiter: 'Solar Orbiter' } : { moon: '月の表面', sun: '太陽', mercury: '水星', venus: '金星', mars: '火星', jupiter: '木星', saturn: '土星', uranus: '天王星', neptune: '海王星', m45: 'すばる', m42: 'オリオン大星雲', m31: 'アンドロメダ銀河', magellan: '大・小マゼラン雲', voyager: 'ボイジャー', pioneer: 'パイオニア', newhorizons: 'ニュー・ホライズンズ', parker: 'パーカー・ソーラー・プローブ', solarorbiter: 'ソーラー・オービター' };
 const LICENSE_URL = { 'CC BY-SA 3.0 igo': 'https://creativecommons.org/licenses/by-sa/3.0/igo/deed.ja' };
 function link(href, text) { const a = document.createElement('a'); a.href = href; a.target = '_blank'; a.rel = 'noopener'; a.textContent = text; return a; }
 for (const [key, c] of Object.entries(IMG_CREDITS)) {
   const row = document.createElement('div');
-  const b = document.createElement('b'); b.textContent = (PHOTO_NAME[key] || key) + '：';
-  row.append(b, (c.author || '作者不明') + ' ／ ');
+  const b = document.createElement('b'); b.textContent = (PHOTO_NAME[key] || key) + T('：', ': ');
+  row.append(b, (c.author || T('作者不明', 'unknown author')) + ' / ');
   row.append(LICENSE_URL[c.license] ? link(LICENSE_URL[c.license], c.license) : c.license);
-  row.append('（', link(c.page, '写真のページ'), '）');
+  row.append(T('（', ' ('), link(c.page, T('写真のページ', 'photo page')), T('）', ')'));
   $('photoCredits').append(row);
 }
 
@@ -1082,12 +1086,12 @@ for (const [key, c] of Object.entries(IMG_CREDITS)) {
 let camStream = null;
 async function startCamera() {
   try {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('このページではカメラを使えません（https で開く必要があります）');
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error(T('このページではカメラを使えません（https で開く必要があります）', 'The camera is not available on this page (https is required)'));
     camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
     const v = $('cam'); v.srcObject = camStream; await v.play().catch(() => { });
     st.camera = true; document.body.classList.add('camera'); $('bCam').classList.add('on'); showZoom();
-    toast('カメラの映像に星を重ねています。<br>ずれるときは「設定」で画角と方角を合わせてください');
-  } catch (e) { toast('カメラを使えませんでした。'); $('toast').append(document.createElement('br'), String(e.message || e.name || '')); }
+    toast(T('カメラの映像に星を重ねています。<br>ずれるときは「設定」で画角と方角を合わせてください', 'Stars are overlaid on the camera view.<br>If they are misaligned, adjust the field of view and heading in Settings'));
+  } catch (e) { toast(T('カメラを使えませんでした。', 'Could not use the camera.')); $('toast').append(document.createElement('br'), String(e.message || e.name || '')); }
 }
 function stopCamera() {
   if (camStream) camStream.getTracks().forEach(t => t.stop());
@@ -1100,30 +1104,30 @@ function toast(html) { const t = $('toast'); t.innerHTML = html; t.classList.rem
 
 // 現在地
 function getLocation() {
-  if (!navigator.geolocation) { toast('現在地が取れないため、東京の空で表示しています'); return; }
+  if (!navigator.geolocation) { toast(T('現在地が取れないため、東京の空で表示しています', 'Location unavailable — showing the sky from Tokyo')); return; }
   navigator.geolocation.getCurrentPosition(p => {
     st.lat = p.coords.latitude; st.lon = p.coords.longitude; st.locSrc = 'GPS';
-  }, () => { st.locSrc = '仮：東京'; toast('現在地が取れないため、東京の空で表示しています'); },
+  }, () => { st.locSrc = T('仮：東京', 'default: Tokyo'); toast(T('現在地が取れないため、東京の空で表示しています', 'Location unavailable — showing the sky from Tokyo')); },
   { enableHighAccuracy: false, timeout: 15000, maximumAge: 600000 });
 }
 
 // ---- 起動時の注意（毎回） ----
-setTimeout(() => { $('go').disabled = false; $('goText').textContent = 'わかりました'; }, 2000);
+setTimeout(() => { $('go').disabled = false; $('goText').textContent = T('わかりました', 'I understand'); }, 2000);
 $('go').addEventListener('click', async () => {
   // iPhone は、ボタンを押したときに向きのセンサーの許可を求める必要がある
   try {
     if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
       const r = await DeviceOrientationEvent.requestPermission();
-      if (r !== 'granted') toast('向きのセンサーが許可されませんでした。<br>指でドラッグして見回せます');
+      if (r !== 'granted') toast(T('向きのセンサーが許可されませんでした。<br>指でドラッグして見回せます', 'Motion sensor access was denied.<br>Drag with your finger to look around'));
     }
   } catch (e) { }
   startQuatSensors();
   addEventListener('deviceorientationabsolute', e => onOrient(e, true));
   addEventListener('deviceorientation', e => onOrient(e, false));
   setTimeout(() => {
-    if (st.sensor === 'none') { st.sensor = 'drag'; toast('向きのセンサーが見つかりません。<br>指やマウスでドラッグすると見回せます'); }
-    else if (st.sensor === 'rel' && sens.ios) toast('北の向きを合わせるため、<br>いったんスマホを水平に近づけてください');
-    else if (st.sensor === 'rel') toast('北の向きが分からないため、方角がずれることがあります。<br>「設定」の方角の補正で合わせられます');
+    if (st.sensor === 'none') { st.sensor = 'drag'; toast(T('向きのセンサーが見つかりません。<br>指やマウスでドラッグすると見回せます', 'No motion sensor found.<br>Drag with your finger or mouse to look around')); }
+    else if (st.sensor === 'rel' && sens.ios) toast(T('北の向きを合わせるため、<br>いったんスマホを水平に近づけてください', 'To find north,<br>hold your phone closer to flat for a moment'));
+    else if (st.sensor === 'rel') toast(T('北の向きが分からないため、方角がずれることがあります。<br>「設定」の方角の補正で合わせられます', 'North is unknown, so directions may be off.<br>Adjust with Heading correction in Settings'));
   }, 1800);
   getLocation();
   $('warn').classList.add('gone');
@@ -1146,15 +1150,16 @@ const READING = {
 };
 const SEARCH = [];
 function addSearch(kind, id, name, label, extra = '') {
+  extra += ' ' + (NAME_JA[kind + ':' + id] || '') + ' ' + (kind === 'deep' && deepById[id].info.ja ? deepById[id].info.ja : '');
   SEARCH.push({ kind, id, name, label, key: normName(name + ' ' + name.replace(/座/g, 'ざ') + ' ' + (READING[id] || '') + ' ' + id + ' ' + extra) });
 }
-addSearch('sun', 'sun', '太陽', '恒星'); addSearch('moon', 'moon', '月', '衛星');
-planetData.forEach(p => addSearch('planet', p.id, p.name, '惑星'));
-probeData.forEach(p => addSearch('probe', p.id, p.name, '探査機'));
-ASTERISMS.forEach(a => addSearch('ast', a.id, a.name, '星の並び'));
-CONSTELLATIONS.forEach(c => addSearch('cons', c.id, c.name, '星座'));
-starData.filter(s => s.name).forEach(s => addSearch('star', s.id, s.name, consOf[s.id] ? consOf[s.id].name + 'の星' : '恒星'));
-deepData.forEach(o => addSearch('deep', o.id, o.name, o.typeInfo.ja, (o.info.en || o.en || '') + ' ' + (o.cat || '')));
+addSearch('sun', 'sun', T('太陽', 'Sun'), T('恒星', 'Star'), 'sun 太陽 たいよう'); addSearch('moon', 'moon', T('月', 'Moon'), T('衛星', 'Satellite'), 'moon 月 つき');
+planetData.forEach(p => addSearch('planet', p.id, p.name, T('惑星', 'Planet'), (PLANET_EN[p.id] || [''])[0]));
+probeData.forEach(p => addSearch('probe', p.id, p.name, T('探査機', 'Spacecraft'), (PROBE_EN[p.id] || [''])[0]));
+ASTERISMS.forEach(a => addSearch('ast', a.id, a.name, T('星の並び', 'Asterism'), (AST_EN[a.id] || [''])[0]));
+CONSTELLATIONS.forEach(c => addSearch('cons', c.id, c.name, T('星座', 'Constellation'), (CONS_EN[c.id] || [''])[0]));
+starData.filter(s => s.name).forEach(s => addSearch('star', s.id, s.name, consOf[s.id] ? T(consOf[s.id].name + 'の星', 'Star in ' + consOf[s.id].name) : T('恒星', 'Star'), STAR_NAME_EN[s.id] || ''));
+deepData.forEach(o => addSearch('deep', o.id, o.name, T(o.typeInfo.ja, o.typeInfo.en), (o.info.en || o.en || '') + ' ' + (o.cat || '')));
 
 function targetVec(t) {
   switch (t.kind) {
@@ -1172,7 +1177,7 @@ function targetVec(t) {
 function shortWhere(v) {
   if (!v) return '';
   const { az, alt } = azAlt(v);
-  return alt < 0 ? `${dirName(az)}・地平線の下` : `${dirName(az)}・高さ${Math.round(alt)}°`;
+  return alt < 0 ? T(`${dirName(az)}・地平線の下`, `${dirName(az)} · below horizon`) : T(`${dirName(az)}・高さ${Math.round(alt)}°`, `${dirName(az)} · alt ${Math.round(alt)}°`);
 }
 function renderSearch() {
   const q = normName($('searchInput').value);
@@ -1180,7 +1185,7 @@ function renderSearch() {
   let list = q ? SEARCH.filter(s => s.key.includes(q)) : SEARCH.filter(s => ['planet', 'moon', 'ast', 'probe'].includes(s.kind) || ['ori', 'sco', 'cyg'].includes(s.id));
   if (q) list.sort((a, b) => (normName(a.name).startsWith(q) ? 0 : 1) - (normName(b.name).startsWith(q) ? 0 : 1));
   list = list.slice(0, 40);
-  if (!list.length) { const d = document.createElement('div'); d.className = 'none'; d.textContent = '見つかりませんでした'; box.append(d); return; }
+  if (!list.length) { const d = document.createElement('div'); d.className = 'none'; d.textContent = T('見つかりませんでした', 'Nothing found'); box.append(d); return; }
   for (const s of list) {
     const b = document.createElement('button');
     const left = document.createElement('span'); left.textContent = s.name;
@@ -1210,7 +1215,7 @@ function drawTarget() {
   const t = st.target; if (!t) return;
   const v = targetVec(t);
   let msg;
-  if (!v) msg = `「${t.name}」はこの日時の位置データがありません`;
+  if (!v) msg = T(`「${t.name}」はこの日時の位置データがありません`, `No position data for ${t.name} at this date`);
   else {
     const x = dot(v, V.R), y = dot(v, V.U), f = dot(v, V.F);
     const ang = Math.acos(clamp(f, -1, 1)) * R2D;
@@ -1230,7 +1235,7 @@ function drawTarget() {
       ctx.fillText(t.name, p[0] - w / 2, p[1] - r1 - 32);
       ctx.restore();
       if (!t.seen) { t.seen = true; if (navigator.vibrate) navigator.vibrate(40); }
-      msg = `「${t.name}」は画面の中にあります` + (v[2] < 0 ? '（地平線の下）' : '');
+      msg = T(`「${t.name}」は画面の中にあります`, `${t.name} is on screen`) + (v[2] < 0 ? T('（地平線の下）', ' (below the horizon)') : '');
     } else {
       // 画面の外：端に矢印
       let dx = x, dy = -y; const L = Math.hypot(dx, dy) || 1; dx /= L; dy /= L; if (Math.hypot(x, y) < 1e-6) { dx = 0; dy = 1; }
@@ -1243,7 +1248,7 @@ function drawTarget() {
       ctx.fillStyle = '#ffd36e'; ctx.strokeStyle = 'rgba(30,20,0,.8)'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(-10, -13); ctx.lineTo(-4, 0); ctx.lineTo(-10, 13); ctx.closePath(); ctx.stroke(); ctx.fill();
       ctx.restore();
-      ctx.font = `bold 12px ${FONT}`; const l1 = t.name, l2 = `あと ${Math.round(ang)}°`;
+      ctx.font = `bold 12px ${FONT}`; const l1 = t.name, l2 = T(`あと ${Math.round(ang)}°`, `${Math.round(ang)}° away`);
       const w = Math.max(ctx.measureText(l1).width, ctx.measureText(l2).width) + 14;
       ctx.font = `11px ${FONT}`; const w2 = ctx.measureText(l2).width + 14;
       const bw = Math.max(w, w2), bx = clamp(ax - dx * 46 - bw / 2, 6, W - bw - 6), by = clamp(ay - dy * 40 - 18, top - 30, bottom);
@@ -1252,8 +1257,8 @@ function drawTarget() {
       ctx.font = `11px ${FONT}`; ctx.fillStyle = '#ffe9b0'; ctx.fillText(l2, bx + 7, by + 30);
       t.seen = false;
       const side = (dy < -0.5 ? '上' : dy > 0.5 ? '下' : '') + (dx < -0.5 ? '左' : dx > 0.5 ? '右' : '');
-      const sideT = { 上: '上', 下: '下', 左: '左', 右: '右', 上左: '左上', 上右: '右上', 下左: '左下', 下右: '右下' }[side] || '';
-      msg = `「${t.name}」は${sideT ? sideT + 'へ' : ''}あと${Math.round(ang)}°` + (v[2] < 0 ? '（地平線の下）' : '');
+      const sideT = (LANG === 'en' ? { 上: 'up', 下: 'down', 左: 'left', 右: 'right', 上左: 'up-left', 上右: 'up-right', 下左: 'down-left', 下右: 'down-right' } : { 上: '上', 下: '下', 左: '左', 右: '右', 上左: '左上', 上右: '右上', 下左: '左下', 下右: '右下' })[side] || '';
+      msg = T(`「${t.name}」は${sideT ? sideT + 'へ' : ''}あと${Math.round(ang)}°`, `${t.name}: ${Math.round(ang)}°${sideT ? ' ' + sideT : ''}`) + (v[2] < 0 ? T('（地平線の下）', ' (below the horizon)') : '');
     }
   }
   if (msg !== lastSeek) { lastSeek = msg; $('seekText').textContent = msg; }
@@ -1275,17 +1280,17 @@ function updateDiag() {
   const view = azDeg(V.F), rel = sens.rel ? refAz(sens.rel) * R2D : null, abs = sens.ios ? sens.iosHeading : sens.abs ? refAz(sens.abs) * R2D : null;
   diagHist.push({ view, abs }); if (diagHist.length > 8) diagHist.shift();
   const f = n => n == null ? '—' : (Math.round(((n % 360) + 360) % 360 * 10) / 10).toFixed(1) + '°';
-  const how = qs.on ? '回転（クォータニオン）' : '角度（alpha/beta/gamma）';
+  const how = qs.on ? T('回転（クォータニオン）', 'quaternion') : T('角度（alpha/beta/gamma）', 'angles (alpha/beta/gamma)');
   $('diag').textContent = [
-    `版：${APP_VERSION}`,
-    `受け取り方：${how}`,
-    `回転の方式：${qs.error ? '使えない（' + qs.error + '）' : qs.decided || (qs.conv ? '' : '確認中')}`,
-    `受信数：回転 ${qs.count}／角度 ${sens.eulerCount || 0}`,
-    ...(sens.ios ? [`iPhoneの方位：${sens.iosHeading == null ? "—" : sens.iosHeading.toFixed(1) + "°"}（精度 ${sens.iosAcc == null ? "—" : sens.iosAcc + "°"}）`, `北合わせ：${sens.iosUsable ? "使用中（水平に近い）" : "止めている（スマホを立てているため）"}`] : []),
-    `画面の向き：${f(view)}（高さ ${Math.round(Math.asin(clamp(V.F[2], -1, 1)) * R2D)}°）`,
-    `ジャイロ側：${f(rel)}  方位センサー側：${f(abs)}`,
-    `北のずれ補正：${sens.yaw == null ? '—' : (sens.yaw * R2D).toFixed(1) + '°'}`,
-    `2秒間の左右の動き：画面 ${spread(diagHist.map(h => h.view)).toFixed(1)}°／方位センサー ${spread(diagHist.map(h => h.abs)).toFixed(1)}°`,
+    `${T('版', 'Version')}：${APP_VERSION}`,
+    `${T('受け取り方', 'Input')}：${how}`,
+    `${T('回転の方式', 'Quaternion')}：${qs.error ? T('使えない（', 'unavailable (') + qs.error + T('）', ')') : qs.decided || (qs.conv ? '' : T('確認中', 'checking'))}`,
+    `${T('受信数：回転', 'Events: quaternion')} ${qs.count} / ${T('角度', 'angles')} ${sens.eulerCount || 0}`,
+    ...(sens.ios ? [`${T('iPhoneの方位', 'iPhone heading')}：${sens.iosHeading == null ? "—" : sens.iosHeading.toFixed(1) + "°"} (±${sens.iosAcc == null ? "—" : sens.iosAcc + "°"})`, `${T('北合わせ', 'North alignment')}：${sens.iosUsable ? T('使用中（水平に近い）', 'active (near flat)') : T('止めている（スマホを立てているため）', 'paused (phone upright)')}`] : []),
+    `${T('画面の向き', 'View')}：${f(view)} (${T('高さ', 'alt')} ${Math.round(Math.asin(clamp(V.F[2], -1, 1)) * R2D)}°)`,
+    `${T('ジャイロ側', 'Gyro')}：${f(rel)}  ${T('方位センサー側', 'Compass')}：${f(abs)}`,
+    `${T('北のずれ補正', 'North offset')}：${sens.yaw == null ? '—' : (sens.yaw * R2D).toFixed(1) + '°'}`,
+    `${T('2秒間の左右の動き：画面', 'Sway in 2 s: view')} ${spread(diagHist.map(h => h.view)).toFixed(1)}° / ${T('方位センサー', 'compass')} ${spread(diagHist.map(h => h.abs)).toFixed(1)}°`,
   ].join('\n');
 }
 $('setDiag').addEventListener('change', e => {
