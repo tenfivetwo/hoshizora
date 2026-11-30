@@ -50,7 +50,7 @@ body.camera #cam{display:block}
 .srow select{padding:6px;border-radius:8px;background:#1a2048;color:#fff;border:1px solid rgba(255,255,255,.2);font-size:12px}
 .sinfo{font-size:11px;opacity:.75;line-height:1.6;margin-top:6px;white-space:pre-line}
 
-.toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 92px);transform:translateX(-50%);z-index:8;background:rgba(10,14,34,.9);border:1px solid rgba(255,255,255,.16);padding:8px 14px;border-radius:12px;font-size:12px;line-height:1.5;max-width:86vw;text-align:center;transition:opacity .3s}
+.toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 124px);transform:translateX(-50%);z-index:8;background:rgba(10,14,34,.9);border:1px solid rgba(255,255,255,.16);padding:8px 14px;border-radius:12px;font-size:12px;line-height:1.5;max-width:86vw;text-align:center;transition:opacity .3s}
 .hide{opacity:0;pointer-events:none}
 .sheet.hide,.panel.hide,.badge.hide{display:none}
 
@@ -89,4 +89,24 @@ body.camera #cam{display:block}
   .sheet,.panel{left:auto;right:calc(env(safe-area-inset-right) + 10px);bottom:calc(env(safe-area-inset-bottom) + 74px);max-height:calc(100vh - 130px);width:min(46vw,400px);margin:0;overflow:auto;padding:10px 14px}
   .sheet p{max-height:none}
   .toast{top:calc(env(safe-area-inset-top) + 58px)}
+}
+
+/* 検索 */
+.sbtn{position:fixed;right:calc(env(safe-area-inset-right) + 12px);top:calc(env(safe-area-inset-top) + 72px);z-index:6;width:42px;height:42px;border-radius:50%;border:1px solid rgba(255,255,255,.14);background:rgba(12,16,36,.78);color:#fff;display:flex;align-items:center;justify-content:center;padding:0}
+.sbtn svg{width:20px;height:20px}
+.sbtn.on{background:#ffd36e;color:#1a1530;border:none}
+.seek{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 76px);z-index:5;display:flex;align-items:center;gap:6px;max-width:calc(100vw - 130px);padding:5px 6px 5px 12px;border-radius:16px;background:rgba(60,46,10,.85);border:1px solid #ffd36e;color:#ffe9b0;font-size:12px}
+.seek span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.seek button{flex:none;width:26px;height:26px;border-radius:50%;border:none;background:rgba(255,255,255,.12);color:#fff;font-size:15px;padding:0}
+.seek.hide{display:none}
+.spanel input{width:100%;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.25);background:#1a2048;color:#fff;font-size:15px;font-family:inherit;outline:none}
+.sres{margin-top:8px;max-height:42vh;overflow:auto;display:flex;flex-direction:column;gap:4px}
+.sres button{display:flex;justify-content:space-between;align-items:baseline;gap:8px;text-align:left;padding:9px 10px;border-radius:10px;border:none;background:rgba(255,255,255,.06);color:#fff;font-size:14px;font-family:inherit}
+.sres button small{flex:none;font-size:10.5px;color:#9cc7ff}
+.sres button em{font-style:normal;font-size:10.5px;color:#ffe7ad;margin-left:6px}
+.sres .none{font-size:12px;opacity:.7;padding:6px 2px}
+@media (orientation: landscape) and (max-height: 560px) {
+  .sbtn{top:calc(env(safe-area-inset-top) + 50px);width:36px;height:36px}
+  .seek{top:calc(env(safe-area-inset-top) + 56px)}
+  .sres{max-height:calc(100vh - 220px)}
 }

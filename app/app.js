@@ -413,7 +413,7 @@ function draw(M, jd) {
 
   // 探査機
   for (const pr of probeData) {
-    const h = probeHelio(pr.id, jd); pr.p = null; if (!h) continue;
+    const h = probeHelio(pr.id, jd); pr.p = null; if (!h) { pr.enu = null; continue; }
     const g = geoFromHelio(h, earthH);
     pr.enu = mulMV(M, g.vec); pr.dist = g.dist; pr.sunDist = Math.hypot(h[0], h[1], h[2]); pr.p = proj(pr.enu);
     if (!onScreen(pr.p, 30)) continue;
@@ -427,6 +427,7 @@ function draw(M, jd) {
   }
 
   // 選んだ天体の印
+  drawTarget();
   const sp = selectedPoint();
   if (onScreen(sp, 40)) {
     ctx.strokeStyle = '#ffd36e'; ctx.lineWidth = 1.6; ctx.setLineDash([4, 3]);
@@ -516,7 +517,7 @@ function frame() {
   if (w !== lastWhere) { lastWhere = w; $('where').textContent = w; $('where').classList.toggle('shift', !!st.timeOffset); }
 
   let b = '';
-  const panelOpen = !$('sheet').classList.contains('hide') || !$('timePanel').classList.contains('hide') || !$('setPanel').classList.contains('hide');
+  const panelOpen = !$('sheet').classList.contains('hide') || !$('timePanel').classList.contains('hide') || !$('setPanel').classList.contains('hide') || !$('searchPanel').classList.contains('hide');
   if (!panelOpen) {
     if (V.F[2] < -0.15) b = 'warm|<b>地面の下を透かして表示中</b><br>地球の反対側の空が見えています';
     else if (info.day) b = '|<b>いまは昼です</b><br>明るくて見えない星を、計算で表示しています';
@@ -673,7 +674,7 @@ cv.addEventListener('pointercancel', e => { tapCand = null; ptrEnd(e); });
 cv.addEventListener('wheel', e => { e.preventDefault(); setFov(st.fov * Math.exp(e.deltaY * (e.ctrlKey ? 0.01 : 0.0015))); }, { passive: false });
 
 function onTap(x, y) {
-  if (!$('timePanel').classList.contains('hide') || !$('setPanel').classList.contains('hide')) { closePanels(); return; }
+  if (!$('timePanel').classList.contains('hide') || !$('setPanel').classList.contains('hide') || !$('searchPanel').classList.contains('hide')) { closePanels(); return; }
   const hit = pickAt(x, y);
   if (hit) { showInfo(hit); return; }
   hideSheet();
@@ -698,7 +699,7 @@ function showZoom() {
 }
 
 // ---- ボタン ----
-function closePanels() { $('timePanel').classList.add('hide'); $('setPanel').classList.add('hide'); $('bTime').classList.remove('on'); $('bSet').classList.remove('on'); }
+function closePanels() { $('timePanel').classList.add('hide'); $('setPanel').classList.add('hide'); $('searchPanel').classList.add('hide'); $('bTime').classList.remove('on'); $('bSet').classList.remove('on'); $('bSearch').classList.remove('on'); if (document.activeElement === $('searchInput')) $('searchInput').blur(); }
 $('bCons').addEventListener('click', () => { st.showCons = !st.showCons; $('bCons').classList.toggle('on', st.showCons); });
 $('bNames').addEventListener('click', () => { st.showNames = !st.showNames; $('bNames').classList.toggle('on', st.showNames); });
 $('bTime').addEventListener('click', () => { const open = $('timePanel').classList.contains('hide'); closePanels(); hideSheet(); if (open) { $('timePanel').classList.remove('hide'); $('bTime').classList.add('on'); } });
@@ -768,5 +769,130 @@ $('go').addEventListener('click', async () => {
   getLocation();
   $('warn').classList.add('gone');
 });
+
+// ---- 検索（選んだ天体を、画面の外なら矢印、画面の中なら点滅する輪で示す。画面は動かさない） ----
+const kanaToHira = s => s.replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));
+const normName = s => kanaToHira(String(s).normalize('NFKC').toLowerCase()).replace(/[\s・（）()「」ー\-－.,、。]/g, '');
+const READING = {
+  sun: 'たいよう', moon: 'つき', mercury: 'すいせい', venus: 'きんせい よいのみょうじょう あけのみょうじょう', mars: 'かせい', jupiter: 'もくせい', saturn: 'どせい', uranus: 'てんのうせい', neptune: 'かいおうせい',
+  winter_tri: 'ふゆのだいさんかく', summer_tri: 'なつのだいさんかく', spring_tri: 'はるのだいさんかく', autumn_sq: 'あきのしへんけい', winter_dia: 'ふゆのだいやもんど ふゆのだいろっかっけい',
+  big_dipper: 'ほくとしちせい', nanto: 'なんとろくせい', spring_curve: 'はるのだいきょくせん',
+  m42: 'おりおんだいせいうん', m31: 'あんどろめだぎんが', lmc: 'だいまぜらんうん', smc: 'しょうまぜらんうん', m45: 'ぷれあですせいだん',
+  umi_a: 'ほっきょくせい', lyr_a: 'おりひめぼし', aql_a: 'ひこぼし', cru: 'みなみじゅうじせい', car_a: 'なんきょくろうじんせい',
+};
+const SEARCH = [];
+function addSearch(kind, id, name, label) {
+  SEARCH.push({ kind, id, name, label, key: normName(name + ' ' + name.replace(/座/g, 'ざ') + ' ' + (READING[id] || '') + ' ' + id) });
+}
+addSearch('sun', 'sun', '太陽', '恒星'); addSearch('moon', 'moon', '月', '衛星');
+planetData.forEach(p => addSearch('planet', p.id, p.name, '惑星'));
+probeData.forEach(p => addSearch('probe', p.id, p.name, '探査機'));
+ASTERISMS.forEach(a => addSearch('ast', a.id, a.name, '星の並び'));
+CONSTELLATIONS.forEach(c => addSearch('cons', c.id, c.name, '星座'));
+starData.filter(s => s.name).forEach(s => addSearch('star', s.id, s.name, consOf[s.id] ? consOf[s.id].name + 'の星' : '恒星'));
+dsoData.forEach(d => addSearch('dso', d.id, d.name, d.kind));
+
+function targetVec(t) {
+  switch (t.kind) {
+    case 'star': return starById[t.id].enu;
+    case 'cons': return mulMV(lastM, consById[t.id].v);
+    case 'ast': return mulMV(lastM, astById[t.id].v);
+    case 'planet': return planetById[t.id].enu;
+    case 'probe': return probeById[t.id].enu;
+    case 'dso': return mulMV(lastM, dsoById[t.id].v);
+    case 'sun': return sunEnu;
+    case 'moon': return moonEnu;
+  }
+  return null;
+}
+function shortWhere(v) {
+  if (!v) return '';
+  const { az, alt } = azAlt(v);
+  return alt < 0 ? `${dirName(az)}・地平線の下` : `${dirName(az)}・高さ${Math.round(alt)}°`;
+}
+function renderSearch() {
+  const q = normName($('searchInput').value);
+  const box = $('searchRes'); box.textContent = '';
+  let list = q ? SEARCH.filter(s => s.key.includes(q)) : SEARCH.filter(s => ['planet', 'moon', 'ast', 'probe'].includes(s.kind) || ['ori', 'sco', 'cyg'].includes(s.id));
+  if (q) list.sort((a, b) => (normName(a.name).startsWith(q) ? 0 : 1) - (normName(b.name).startsWith(q) ? 0 : 1));
+  list = list.slice(0, 40);
+  if (!list.length) { const d = document.createElement('div'); d.className = 'none'; d.textContent = '見つかりませんでした'; box.append(d); return; }
+  for (const s of list) {
+    const b = document.createElement('button');
+    const left = document.createElement('span'); left.textContent = s.name;
+    const em = document.createElement('em'); em.textContent = shortWhere(targetVec(s)); left.append(em);
+    const small = document.createElement('small'); small.textContent = s.label;
+    b.append(left, small);
+    b.addEventListener('click', () => startSeek(s));
+    box.append(b);
+  }
+}
+function startSeek(s) {
+  st.target = { kind: s.kind, id: s.id, name: s.name, seen: false };
+  closePanels(); hideSheet();
+  $('seek').classList.remove('hide');
+}
+function stopSeek() { st.target = null; $('seek').classList.add('hide'); }
+$('bSearch').addEventListener('click', () => {
+  const open = $('searchPanel').classList.contains('hide'); closePanels(); hideSheet();
+  if (open) { $('searchPanel').classList.remove('hide'); $('bSearch').classList.add('on'); $('searchInput').value = ''; renderSearch(); $('searchInput').focus(); }
+});
+$('searchInput').addEventListener('input', renderSearch);
+$('seekClose').addEventListener('click', stopSeek);
+$('seekText').addEventListener('click', () => { if (st.target) showInfo({ kind: st.target.kind, id: st.target.id }); });
+
+let lastSeek = '';
+function drawTarget() {
+  const t = st.target; if (!t) return;
+  const v = targetVec(t);
+  let msg;
+  if (!v) msg = `「${t.name}」はこの日時の位置データがありません`;
+  else {
+    const x = dot(v, V.R), y = dot(v, V.U), f = dot(v, V.F);
+    const ang = Math.acos(clamp(f, -1, 1)) * R2D;
+    const p = proj(v);
+    const land = W > H;
+    const top = land ? 92 : 128, bottom = H - (land ? 84 : 128), left = 28, right = W - 28;
+    const now = performance.now() / 1000;
+    if (p && p[0] > left && p[0] < right && p[1] > top && p[1] < bottom) {
+      // 画面の中：点滅する二重の輪
+      const r1 = 20 + 4 * Math.sin(now * 5);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,211,110,.95)'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(p[0], p[1], r1, 0, 7); ctx.stroke();
+      ctx.strokeStyle = `rgba(255,211,110,${0.35 + 0.25 * Math.sin(now * 5)})`; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(p[0], p[1], r1 + 10, 0, 7); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,211,110,.95)'; ctx.lineWidth = 2;
+      for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; ctx.beginPath(); ctx.moveTo(p[0] + Math.cos(a) * (r1 + 16), p[1] + Math.sin(a) * (r1 + 16)); ctx.lineTo(p[0] + Math.cos(a) * (r1 + 26), p[1] + Math.sin(a) * (r1 + 26)); ctx.stroke(); }
+      ctx.font = `bold 14px ${FONT}`; ctx.fillStyle = '#ffd36e'; const w = ctx.measureText(t.name).width;
+      ctx.fillText(t.name, p[0] - w / 2, p[1] - r1 - 32);
+      ctx.restore();
+      if (!t.seen) { t.seen = true; if (navigator.vibrate) navigator.vibrate(40); }
+      msg = `「${t.name}」は画面の中にあります` + (v[2] < 0 ? '（地平線の下）' : '');
+    } else {
+      // 画面の外：端に矢印
+      let dx = x, dy = -y; const L = Math.hypot(dx, dy) || 1; dx /= L; dy /= L; if (Math.hypot(x, y) < 1e-6) { dx = 0; dy = 1; }
+      const cx = W / 2, cy = H / 2;
+      const tx = dx > 0 ? (right - cx) / dx : dx < 0 ? (left - cx) / dx : Infinity;
+      const ty = dy > 0 ? (bottom - cy) / dy : dy < 0 ? (top - cy) / dy : Infinity;
+      const k = Math.min(tx, ty), ax = cx + dx * k, ay = cy + dy * k;
+      const pulse = 1 + 0.12 * Math.sin(now * 5);
+      ctx.save(); ctx.translate(ax, ay); ctx.rotate(Math.atan2(dy, dx)); ctx.scale(pulse, pulse);
+      ctx.fillStyle = '#ffd36e'; ctx.strokeStyle = 'rgba(30,20,0,.8)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(-10, -13); ctx.lineTo(-4, 0); ctx.lineTo(-10, 13); ctx.closePath(); ctx.stroke(); ctx.fill();
+      ctx.restore();
+      ctx.font = `bold 12px ${FONT}`; const l1 = t.name, l2 = `あと ${Math.round(ang)}°`;
+      const w = Math.max(ctx.measureText(l1).width, ctx.measureText(l2).width) + 14;
+      ctx.font = `11px ${FONT}`; const w2 = ctx.measureText(l2).width + 14;
+      const bw = Math.max(w, w2), bx = clamp(ax - dx * 46 - bw / 2, 6, W - bw - 6), by = clamp(ay - dy * 40 - 18, top - 30, bottom);
+      ctx.fillStyle = 'rgba(40,30,5,.82)'; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(bx, by, bw, 36, 8) : ctx.rect(bx, by, bw, 36); ctx.fill();
+      ctx.font = `bold 12px ${FONT}`; ctx.fillStyle = '#ffd36e'; ctx.fillText(l1, bx + 7, by + 15);
+      ctx.font = `11px ${FONT}`; ctx.fillStyle = '#ffe9b0'; ctx.fillText(l2, bx + 7, by + 30);
+      t.seen = false;
+      const side = (dy < -0.5 ? '上' : dy > 0.5 ? '下' : '') + (dx < -0.5 ? '左' : dx > 0.5 ? '右' : '');
+      const sideT = { 上: '上', 下: '下', 左: '左', 右: '右', 上左: '左上', 上右: '右上', 下左: '左下', 下右: '右下' }[side] || '';
+      msg = `「${t.name}」は${sideT ? sideT + 'へ' : ''}あと${Math.round(ang)}°` + (v[2] < 0 ? '（地平線の下）' : '');
+    }
+  }
+  if (msg !== lastSeek) { lastSeek = msg; $('seekText').textContent = msg; }
+}
 
 requestAnimationFrame(frame);

@@ -26,6 +26,14 @@
 <!-- 右：倍率 -->
 <div class="zoom hide" id="zoom"><div class="val" id="zoomVal">×1.0</div><div class="rail"><div class="knob" id="zoomKnob"></div></div><div class="fov" id="zoomFov">視野 60°</div></div>
 
+<!-- 検索 -->
+<button class="sbtn" id="bSearch" aria-label="天体を探す"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg></button>
+<div class="seek hide" id="seek"><span id="seekText"></span><button id="seekClose" aria-label="探すのをやめる">×</button></div>
+<div class="panel spanel hide" id="searchPanel">
+  <div class="ptitle">天体を探す</div>
+  <input id="searchInput" type="search" placeholder="名前の一部（例：べが、木星、ボイジャー、すばる）" autocomplete="off">
+  <div class="sres" id="searchRes"></div>
+</div>
 <div class="badge hide" id="badge"></div>
 <div class="where" id="where">位置を確かめています…</div>
 
