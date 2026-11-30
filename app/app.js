@@ -1,6 +1,6 @@
 'use strict';
 // 版の番号（公開する前に node tools/bump-version.mjs で上げる）
-const APP_VERSION = '2026-11-30.8';
+const APP_VERSION = '2026-11-30.9';
 // 星空ビュー（試作）本体
 const $ = id => document.getElementById(id);
 const cv = $('sky'), ctx = cv.getContext('2d');
@@ -64,7 +64,7 @@ let deep = null, deepLoading = false;
 function ensureDeep() {
   if (deep || deepLoading) return;
   deepLoading = true;
-  fetch('stars-deep.json?v=2026-11-30.8').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
+  fetch('stars-deep.json?v=2026-11-30.9').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
     .catch(() => { deepLoading = false; });
 }
 const view = { lim: 5.5, M: null };
@@ -139,10 +139,26 @@ function resize() {
   gcv.width = 64; gcv.height = Math.max(32, Math.round(64 * H / W));
 }
 addEventListener('resize', resize); resize();
-// キーボードが出たときの「見えている高さ」を CSS に渡す（検索欄の高さに使う）
-function updateVvh() { const h = window.visualViewport ? visualViewport.height : innerHeight; document.documentElement.style.setProperty('--vvh', h + 'px'); }
-if (window.visualViewport) visualViewport.addEventListener('resize', updateVvh);
-addEventListener('resize', updateVvh); updateVvh();
+// 検索欄の位置と高さを、キーボードに合わせて決める
+//  キーボードが出ているとき：方角の表示のすぐ下まで上げ、キーボードのすぐ上までの高さを使う
+//  キーボードが出ていないとき：下のボタンにかからない高さにする
+const safeProbe = document.createElement('div');
+safeProbe.style.cssText = 'position:fixed;top:0;left:0;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top)';
+document.body.append(safeProbe);
+function updateVvh() {
+  const vv = window.visualViewport, vh = vv ? vv.height : innerHeight, offTop = vv ? vv.offsetTop : 0;
+  document.documentElement.style.setProperty('--vvh', vh + 'px');
+  const p = $('searchPanel'); if (!p) return;
+  const safeTop = parseFloat(getComputedStyle(safeProbe).paddingTop) || 0, land = innerWidth > innerHeight;
+  const keyboard = innerHeight - vh > 120;
+  const top = safeTop + (keyboard ? (land ? 8 : 64) : (land ? 50 : 120));
+  p.style.top = (offTop + top) + 'px';
+  p.style.maxHeight = Math.max(140, keyboard ? vh - top - 8 : innerHeight - top - (land ? 10 : 110)) + 'px';
+}
+if (window.visualViewport) { visualViewport.addEventListener('resize', updateVvh); visualViewport.addEventListener('scroll', updateVvh); }
+addEventListener('resize', updateVvh);
+document.addEventListener('focusin', () => setTimeout(updateVvh, 300));
+document.addEventListener('focusout', () => setTimeout(updateVvh, 300));
 
 // ---- 向き（視線） ----
 let V = { R: [1, 0, 0], U: [0, 0, 1], F: [0, 1, 0] };
@@ -1026,7 +1042,7 @@ function startSeek(s) {
 function stopSeek() { st.target = null; $('seek').classList.add('hide'); }
 $('bSearch').addEventListener('click', () => {
   const open = $('searchPanel').classList.contains('hide'); closePanels(); hideSheet();
-  if (open) { $('searchPanel').classList.remove('hide'); $('bSearch').classList.add('on'); $('searchInput').value = ''; renderSearch(); $('searchInput').focus(); }
+  if (open) { updateVvh(); $('searchPanel').classList.remove('hide'); $('bSearch').classList.add('on'); $('searchInput').value = ''; renderSearch(); $('searchInput').focus(); }
 });
 $('searchInput').addEventListener('input', renderSearch);
 $('seekClose').addEventListener('click', stopSeek);
@@ -1086,6 +1102,7 @@ function drawTarget() {
   if (msg !== lastSeek) { lastSeek = msg; $('seekText').textContent = msg; }
 }
 
+updateVvh();
 requestAnimationFrame(frame);
 
 // ---- センサーの様子（不具合の調査用。設定で表示する） ----
