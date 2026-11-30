@@ -1,6 +1,6 @@
 'use strict';
 // 版の番号（公開する前に node tools/bump-version.mjs で上げる）
-const APP_VERSION = '2026-11-30.9';
+const APP_VERSION = '2026-11-30.10';
 // 星空ビュー（試作）本体
 const $ = id => document.getElementById(id);
 const cv = $('sky'), ctx = cv.getContext('2d');
@@ -13,7 +13,7 @@ const st = {
   timeOffset: 0,          // 分
   fov: BASEFOV,           // 縦の視野（度）
   showCons: false, showNames: false, camera: false,
-  headingOffset: 0, camFov: 65,
+  headingOffset: 0, camFov: 65, stab: 'mid',
   sensor: 'none',         // none / abs（北が分かる）/ ios / rel（北が分からない）/ drag（センサーなし）
   drag: { az: 135, alt: 30 },
   selected: null,         // { kind, id }
@@ -64,7 +64,7 @@ let deep = null, deepLoading = false;
 function ensureDeep() {
   if (deep || deepLoading) return;
   deepLoading = true;
-  fetch('stars-deep.json?v=2026-11-30.9').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
+  fetch('stars-deep.json?v=2026-11-30.10').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
     .catch(() => { deepLoading = false; });
 }
 const view = { lim: 5.5, M: null };
@@ -133,6 +133,7 @@ const gcv = document.createElement('canvas'); const gctx = gcv.getContext('2d');
 // ---- 画面の大きさ ----
 function resize() {
   DPR = Math.min(window.devicePixelRatio || 1, 2.5);
+  if (!innerWidth || !innerHeight) return;   // 画面の幅・高さが一瞬 0 になったときは前の大きさのまま
   W = innerWidth; H = innerHeight;
   cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   const r = cc.getBoundingClientRect(); cc.width = Math.round(r.width * DPR); cc.height = Math.round(r.height * DPR); cctx.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -309,10 +310,33 @@ function startQuatSensors() {
   } catch (e) { qs.on = false; }
 }
 
+// ---- 手ぶれ補正（One Euro フィルター） ----
+// 止めて見ているとき（ゆっくりした小さな動き＝手の震え）は強くならし、速く動かしたときはならしを弱めて素早くついていく。
+//  min：止まっているときのならし（小さいほど強い。単位 Hz）、beta：速く動かしたときにどれだけならしを弱めるか
+//  速く動かしたときの遅れは最大でおよそ 1/(2π·beta) 度（中で約3°）
+const STAB = { weak: { min: 2.0, beta: 0.08 }, mid: { min: 0.9, beta: 0.05 }, strong: { min: 0.45, beta: 0.035 } };
+const stab = { prev: null, speed: 0, t: 0 };
+const angleBetween = (a, b) => Math.acos(clamp(dot(a, b), -1, 1)) * R2D;
+function smoothFactor(now) {
+  const dt = clamp((now - (stab.t || now - 16)) / 1000, 0.004, 0.1); stab.t = now;
+  // 目標の向きの変わる速さ（度/秒）。手の震えの細かい上下で速さが跳ねないよう、速さ自体も 1Hz でならす
+  let raw = 0;
+  if (stab.prev) raw = (angleBetween(stab.prev.F, target.F) + 0.5 * angleBetween(stab.prev.U, target.U)) / dt;
+  stab.prev = target;
+  const ad = 1 / (1 + 1 / (2 * Math.PI * 1 * dt));
+  stab.speed += (raw - stab.speed) * ad;
+  let { min, beta } = STAB[st.stab] || STAB.mid;
+  const zoom = BASEFOV / curFov();
+  if (zoom > 1) min /= Math.sqrt(zoom);                 // 拡大するほど揺れが目立つので、強くならす
+  if (st.camera) { min = Math.max(min, 2.5); beta = Math.max(beta, 0.08); }   // カメラ重ねの間は映像とずれないよう弱める
+  const cutoff = min + beta * stab.speed;
+  return 1 / (1 + 1 / (2 * Math.PI * cutoff * dt));
+}
+
 function updateView() {
   if (st.sensor === 'fused' || st.sensor === 'abs' || st.sensor === 'rel') {
     if (!target) return;
-    const k = st.sensor === 'fused' ? 0.35 : 0.22;
+    const k = smoothFactor(performance.now());
     if (dot(V.F, target.F) < 0.3) V = target;
     else V = orthoView(lerp3(V.F, target.F, k), lerp3(V.U, target.U, k));
   } else {
@@ -599,6 +623,7 @@ function drawCompass(az) {
 let lastWhere = '', lastBadge = '', lastDir = '';
 function frame() {
   requestAnimationFrame(frame);
+  if (!W || !H) return;
   updateView(); setupProj();
   const now = new Date(Date.now() + st.timeOffset * 60000);
   const jd = julianDay(now);
@@ -908,6 +933,10 @@ setOffset(0);
 // 設定
 $('setOffset').addEventListener('input', e => { st.headingOffset = +e.target.value; $('offVal').textContent = (st.headingOffset > 0 ? '+' : '') + st.headingOffset + '°'; });
 $('setCamFov').addEventListener('input', e => { st.camFov = +e.target.value; $('camFovVal').textContent = st.camFov + '°'; });
+// 手ぶれ補正の強さ（次に開いたときも残す）
+try { const s = localStorage.getItem('hoshizora.stab'); if (STAB[s]) st.stab = s; } catch (e) { }
+$('setStab').value = st.stab;
+$('setStab').addEventListener('change', e => { st.stab = e.target.value; try { localStorage.setItem('hoshizora.stab', st.stab); } catch (err) { } });
 function updateSetInfo() {
   const sensor = { fused: (qs.on ? '回転で受け取る・' : '角度で受け取る・') + 'ジャイロ＋方位の補正（北のずれ ' + (sens.yaw == null ? '—' : Math.round(sens.yaw * R2D) + '°') + '）', abs: '方位センサーのみ', rel: '北が分からないモード（補正で合わせてください）', drag: 'センサーなし（ドラッグで見回す）', none: '確認中' }[st.sensor] + (sens.ios ? '・iPhone' : '');
   $('setInfo').textContent = `版：${APP_VERSION}
