@@ -545,6 +545,95 @@ function factsText(f) {
   if (f.T) parts.push(`${f.colorName}星（表面温度 約${f.T.toLocaleString()}度）`);
   return parts.length ? '・' + parts.join('・') : '';
 }
+// ---- 説明の写真・図 ----
+// 放射補正（目に見える光と、全体の光の比）を黒体で近似する。太陽で -0.07 になるようにそろえる
+function bcV(T) {
+  const f = t => { let s = 0; for (let nm = 400; nm <= 700; nm += 5) { const l = nm * 1e-9; s += Math.exp(-0.5 * ((nm - 545) / 37) ** 2) / (l ** 5 * (Math.exp(0.014388 / (l * t)) - 1)); } return s / t ** 4; };
+  return -2.5 * Math.log10(f(T) / f(5772)) - 0.07;
+}
+// 明るさ・距離・色から、直径が太陽の何倍かを推定する（距離が不確かな星は出さない）
+function estRadius(f) {
+  if (!f.T || !f.distLy || f.distLy > 5000) return null;
+  const Mv = f.mag - 5 * Math.log10(f.distLy / 3.26156 / 10);
+  const L = 10 ** ((4.74 - (Mv + bcV(f.T))) / 2.5);
+  return Math.sqrt(L) * (5772 / f.T) ** 2;
+}
+const fmtTimes = x => x < 1 ? x.toFixed(2) : x < 10 ? x.toFixed(1) : Math.round(x).toLocaleString();
+function figCanvas(box) {
+  const c = document.createElement('canvas'); box.append(c);
+  const w = c.clientWidth || 300, h = c.clientHeight || 130, d = Math.min(window.devicePixelRatio || 1, 2.5);
+  c.width = w * d; c.height = h * d; const x = c.getContext('2d'); x.setTransform(d, 0, 0, d, 0, 0);
+  return { x, w, h };
+}
+function figStar(box, f, col, known) {
+  // よく知られた星は知られている値、ほかは推定（赤い星は推定が大きくずれるので出さない）
+  const R = known || (f.T && f.T >= 4000 ? estRadius(f) : null);
+  const { x, w, h } = figCanvas(box), sunR = 9, cy = h / 2;
+  x.fillStyle = '#ffd36e'; x.beginPath(); x.arc(32, cy, sunR, 0, 7); x.fill();
+  x.font = `10.5px ${FONT}`; x.fillStyle = '#ffe7ad'; x.fillText('太陽', 21, cy + sunR + 15);
+  x.fillStyle = `rgb(${col})`;
+  if (R == null) {
+    x.beginPath(); x.arc(w / 2 + 20, cy, 18, 0, 7); x.fill();
+    x.font = `11px ${FONT}`; x.fillStyle = '#cfd6ff'; x.fillText(f.T && f.T < 4000 ? '赤い星は大きさの推定がむずかしいため省略' : '距離が不確かなため、大きさは出せません', 62, h - 10);
+    return;
+  }
+  const r = sunR * R, left = 70;
+  const g = x.createRadialGradient(left + r, cy, 0, left + r, cy, r);
+  g.addColorStop(0, `rgba(${col},1)`); g.addColorStop(0.85, `rgba(${col},.9)`); g.addColorStop(1, `rgba(${col},.55)`);
+  x.fillStyle = g; x.beginPath(); x.arc(left + r, cy, Math.max(r, 1.2), 0, 7); x.fill();
+  x.font = `bold 12px ${FONT}`; x.fillStyle = '#fff'; x.textAlign = 'right';
+  const t1 = `直径は太陽の約${fmtTimes(R)}倍`;
+  x.shadowColor = '#000'; x.shadowBlur = 4;
+  x.fillText(t1, w - 8, 18); x.font = `10px ${FONT}`; x.fillText(known ? '（知られているおおよその値）' : '（明るさ・距離・色からの推定）', w - 8, 32);
+  if (r > h * 0.45) x.fillText('大きすぎて枠に入りきりません →', w - 8, h - 10);
+}
+function figChart(box, lines) {
+  const { x, w, h } = figCanvas(box);
+  const ids = [...new Set(lines.flat())], vs = ids.map(id => starById[id].v);
+  let c = [0, 0, 0]; vs.forEach(v => { c = [c[0] + v[0], c[1] + v[1], c[2] + v[2]]; }); c = norm(c);
+  const east = norm(cross([0, 0, 1], c)), north = cross(c, east);
+  const pts = {}; let mx = 0, my = 0;
+  ids.forEach((id, i) => { const v = vs[i], d = dot(v, c); const px = -dot(v, east) / d, py = dot(v, north) / d; pts[id] = [px, py]; mx = Math.max(mx, Math.abs(px)); my = Math.max(my, Math.abs(py)); });
+  const s = Math.min((w / 2 - 16) / (mx || 1), (h / 2 - 14) / (my || 1));
+  const P = id => [w / 2 + pts[id][0] * s, h / 2 - pts[id][1] * s];
+  x.strokeStyle = 'rgba(130,185,255,.8)'; x.lineWidth = 1.4; x.beginPath();
+  for (const [a, b] of lines) { const pa = P(a), pb = P(b); x.moveTo(pa[0], pa[1]); x.lineTo(pb[0], pb[1]); }
+  x.stroke();
+  for (const id of ids) { const s0 = starById[id], [px, py] = P(id); x.fillStyle = `rgb(${s0.col})`; x.beginPath(); x.arc(px, py, Math.max(1.4, (4.6 - s0.mag) * 0.9), 0, 7); x.fill(); }
+  x.font = `9.5px ${FONT}`; x.fillStyle = 'rgba(220,225,255,.6)'; x.fillText('↑北  ←東（空を見上げたときの向き）', 8, h - 8);
+}
+function figMoon(box) {
+  const { x, w, h } = figCanvas(box), r = h * 0.38, cx = w / 2, cy = h / 2, mi = moonInfo;
+  x.fillStyle = 'rgba(60,66,90,.95)'; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fill();
+  const k = 1 - 2 * mi.illum, waxing = mi.phase < 180;
+  x.save(); x.translate(cx, cy); if (!waxing) x.scale(-1, 1);
+  x.fillStyle = '#f4efd8'; x.beginPath(); x.arc(0, 0, r, -Math.PI / 2, Math.PI / 2);
+  if (k > 0) x.ellipse(0, 0, r * k, r, 0, Math.PI / 2, -Math.PI / 2, true); else x.ellipse(0, 0, r * -k, r, 0, Math.PI / 2, Math.PI * 1.5, false);
+  x.fill(); x.restore();
+  x.font = `11px ${FONT}`; x.fillStyle = '#ffe7ad'; x.fillText(`いまの月（月齢 ${mi.age.toFixed(1)}）`, 8, 16);
+}
+const IMG_KEY = { voyager1: 'voyager', voyager2: 'voyager', pioneer10: 'pioneer', pioneer11: 'pioneer', lmc: 'magellan', smc: 'magellan' };
+function figPhoto(box, key, contain) {
+  const c = IMG_CREDITS[IMG_KEY[key] || key]; if (!c) return;
+  const img = document.createElement('img'); img.src = c.src; img.alt = ''; img.loading = 'lazy'; if (contain) img.className = 'contain';
+  img.onerror = () => { box.textContent = ''; };
+  const cred = document.createElement('div'); cred.className = 'cred';
+  cred.textContent = `写真: ${c.author || '不明'} ／ ${c.license}（Wikimedia Commons）`;
+  box.append(img, cred);
+}
+function setFigure(hit) {
+  const box = $('sheetFig'); box.textContent = '';
+  // 説明欄が表示されてから描く（大きさが決まってから）
+  requestAnimationFrame(() => {
+    if (hit.kind === 'star') { const s = starById[hit.id]; if (s.core != null) figStar(box, starFacts(core, s.core), core.col[s.core], STAR_RADIUS[hit.id]); }
+    else if (hit.kind === 'cstar' || hit.kind === 'dstar') { const S = hit.kind === 'cstar' ? core : deep; figStar(box, starFacts(S, hit.id), S.col[hit.id]); }
+    else if (hit.kind === 'cons') figChart(box, consById[hit.id].lines);
+    else if (hit.kind === 'ast') figChart(box, astById[hit.id].lines);
+    else if (hit.kind === 'moon') figMoon(box);
+    else if (hit.kind === 'probe') figPhoto(box, hit.id, true);
+    else figPhoto(box, hit.id, false);   // 太陽・惑星・星雲など
+  });
+}
 function seasonText(c) { return c.season === '南の空' ? '日本からは見えにくい南の空の星座' : `見ごろは${c.season}の夜`; }
 
 function showInfo(hit) {
@@ -597,7 +686,8 @@ function showInfo(hit) {
   }
   st.selected = { kind: hit.kind, id: hit.id };
   $('sheetKind').textContent = kind; $('sheetTitle').textContent = title; $('sheetMeta').innerHTML = meta; $('sheetText').textContent = text;
-  closePanels(); $('sheet').classList.remove('hide');
+  closePanels(); $('sheet').classList.remove('hide'); $('sheet').scrollTop = 0;
+  setFigure(hit);
 }
 function moonPhaseName(p) {
   if (p < 12 || p > 348) return '新月のころ';

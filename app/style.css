@@ -88,7 +88,7 @@ body.camera #cam{display:block}
   .zoom .rail{height:90px}
   .sheet,.panel{left:auto;right:calc(env(safe-area-inset-right) + 10px);bottom:calc(env(safe-area-inset-bottom) + 74px);max-height:calc(100vh - 130px);width:min(46vw,400px);margin:0;overflow:auto;padding:10px 14px}
   .sheet p{max-height:none}
-  .toast{top:calc(env(safe-area-inset-top) + 58px)}
+  .toast{top:calc(env(safe-area-inset-top) + 100px)}
 }
 
 /* 検索 */
@@ -109,4 +109,17 @@ body.camera #cam{display:block}
   .sbtn{top:calc(env(safe-area-inset-top) + 50px);width:36px;height:36px}
   .seek{top:calc(env(safe-area-inset-top) + 56px)}
   .sres{max-height:calc(100vh - 220px)}
+}
+
+/* 説明の写真・図 */
+.sheet{max-height:calc(100vh - 210px);overflow:auto}
+.sfig{margin:6px 0 6px}
+.sfig:empty{display:none}
+.sfig img{display:block;width:100%;height:150px;object-fit:cover;border-radius:10px;background:#070b1e}
+.sfig img.contain{object-fit:contain}
+.sfig canvas{display:block;width:100%;height:130px;border-radius:10px;background:#070b1e}
+.sfig .cred{font-size:9.5px;opacity:.6;margin-top:3px;line-height:1.4}
+@media (orientation: landscape) and (max-height: 560px) {
+  .sfig img{height:110px}
+  .sfig canvas{height:100px}
 }
