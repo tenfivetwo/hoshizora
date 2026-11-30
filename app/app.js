@@ -27,6 +27,72 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 // ---- データの準備 ----
 const starData = STARS.map(s => ({ id: s[0], v: eqVec(s[1], s[2]), mag: s[3], col: bvColor(s[4]), name: s[5], p: null, enu: null }));
 const starById = Object.fromEntries(starData.map(s => [s.id, s]));
+
+// HYG の星（stars-core.js は 6.5等まで。stars-deep.json は 9等までを拡大したときに読む）
+function unpackStars(P) {
+  const n = P.n, v = new Float32Array(n * 3), mag = new Float32Array(n), col = new Array(n);
+  for (let i = 0; i < n; i++) {
+    const e = eqVec(P.ra[i] / 1e4, P.dec[i] / 1e3);
+    v[i * 3] = e[0]; v[i * 3 + 1] = e[1]; v[i * 3 + 2] = e[2];
+    mag[i] = P.mag[i] / 100; col[i] = P.ci[i] === 999 ? '255,255,255' : bvColor(P.ci[i] / 100);
+  }
+  return { n, v, mag, col, ci: P.ci, dist: P.dist, con: P.con };
+}
+// 空を区画に分けておき、見えている区画の星だけを調べる
+function buildCells(S) {
+  const map = new Map(), cells = [];
+  for (let i = 0; i < S.n; i++) {
+    const x = S.v[i * 3], y = S.v[i * 3 + 1], z = S.v[i * 3 + 2];
+    const band = Math.min(35, Math.floor((Math.asin(z) * R2D + 90) / 5));
+    const nb = Math.max(1, Math.round(72 * Math.cos((band * 5 - 87.5) * D2R)));
+    const ra = (Math.atan2(y, x) * R2D + 360) % 360, b = Math.min(nb - 1, Math.floor(ra / 360 * nb));
+    const key = band * 1000 + b;
+    let c = map.get(key);
+    if (!c) { const dc = (band * 5 - 87.5) * D2R, rc = (b + 0.5) / nb * 2 * Math.PI; c = { v: [Math.cos(dc) * Math.cos(rc), Math.cos(dc) * Math.sin(rc), Math.sin(dc)], idx: [] }; map.set(key, c); cells.push(c); }
+    c.idx.push(i);   // 明るい順に並んでいるので、区画の中も明るい順
+  }
+  cells.forEach(c => { c.idx = Int32Array.from(c.idx); });
+  return cells;
+}
+const core = unpackStars(CORE);
+core.cells = buildCells(core);
+const coreToStar = new Map();
+for (const s of starData) { const k = STAR_LINK[s.id]; if (k != null) { s.core = k; s.v = [core.v[k * 3], core.v[k * 3 + 1], core.v[k * 3 + 2]]; coreToStar.set(k, s.id); } }
+let deep = null, deepLoading = false;
+function ensureDeep() {
+  if (deep || deepLoading) return;
+  deepLoading = true;
+  fetch('stars-deep.json').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
+    .catch(() => { deepLoading = false; });
+}
+const view = { lim: 5.5, M: null };
+// 見えている星を1つずつ fn(S, k, 画面の位置) に渡す
+function forVisibleStars(fn) {
+  const M = view.M, F = V.F;
+  const c = [M[0][0] * F[0] + M[1][0] * F[1] + M[2][0] * F[2], M[0][1] * F[0] + M[1][1] * F[1] + M[2][1] * F[2], M[0][2] * F[0] + M[1][2] * F[1] + M[2][2] * F[2]];
+  const ud = Math.hypot(W, H) / 2 / K;
+  const rad = (gnomonic ? Math.atan(ud) : 2 * Math.atan(ud)) + 5 * D2R;
+  const cosLim = rad >= Math.PI ? -2 : Math.cos(rad);
+  for (const S of [core, deep]) {
+    if (!S) continue;
+    for (const cell of S.cells) {
+      if (dot(cell.v, c) < cosLim) continue;
+      for (const k of cell.idx) {
+        if (S.mag[k] > view.lim) break;
+        const e = [S.v[k * 3], S.v[k * 3 + 1], S.v[k * 3 + 2]];
+        const p = proj(mulMV(M, e));
+        if (onScreen(p, 4)) fn(S, k, p);
+      }
+    }
+  }
+}
+// 星の性質（色・表面温度・距離）
+function starFacts(S, k) {
+  const ci = S.ci[k] === 999 ? null : S.ci[k] / 100;
+  const T = ci == null ? null : Math.round(4600 * (1 / (0.92 * ci + 1.7) + 1 / (0.92 * ci + 0.62)) / 100) * 100;
+  const colorName = T == null ? '' : T > 10000 ? '青白い' : T > 7500 ? '白い' : T > 6000 ? '黄色みがかった白' : T > 5200 ? '黄色い' : T > 3700 ? 'オレンジ色の' : '赤い';
+  return { mag: S.mag[k], ci, T, colorName, distLy: S.dist[k] || null, con: CON_JA[CON_LIST[S.con[k]]] };
+}
 const consOf = {};
 CONSTELLATIONS.forEach(c => {
   const ids = new Set();
@@ -224,19 +290,29 @@ function draw(M, jd) {
     picks.push({ kind: 'dso', id: d.id, x: p[0], y: p[1], r: Math.max(R, 12), pri: 2 });
   }
 
-  // 星
-  const zs = Math.min(1.7, Math.pow(zoom, 0.3));
-  for (const s of starData) {
-    s.enu = mulMV(M, s.v); const p = proj(s.enu); s.p = p;
-    if (!onScreen(p, 20)) continue;
-    const r = Math.max(0.7, (4.6 - s.mag) * 0.62) * zs;
-    if (s.mag < 2.3) {
+  // 星（HYG の星。拡大するほど暗い星まで出す）
+  view.lim = clamp(5.5 + 4 * Math.log10(zoom), 4.5, 9);
+  view.M = M;
+  if (view.lim > 6.4) ensureDeep();
+  forVisibleStars((S, k, p) => {
+    const mag = S.mag[k], d = view.lim + 0.5 - mag;
+    const r = 0.45 + 0.55 * Math.pow(d, 0.95);
+    const col = S.col[k];
+    if (mag < 2.3) {
       const gr = r * 4.5; const g = ctx.createRadialGradient(p[0], p[1], 0, p[0], p[1], gr);
-      g.addColorStop(0, `rgba(${s.col},.85)`); g.addColorStop(0.25, `rgba(${s.col},.28)`); g.addColorStop(1, `rgba(${s.col},0)`);
+      g.addColorStop(0, `rgba(${col},.85)`); g.addColorStop(0.25, `rgba(${col},.28)`); g.addColorStop(1, `rgba(${col},0)`);
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p[0], p[1], gr, 0, 7); ctx.fill();
     }
-    ctx.fillStyle = `rgb(${s.col})`; ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, 7); ctx.fill();
-    picks.push({ kind: 'star', id: s.id, x: p[0], y: p[1], r, pri: s.name ? 2 : 1 });
+    ctx.globalAlpha = clamp(0.25 + (view.lim - mag) * 0.6, 0.25, 1);
+    ctx.fillStyle = `rgb(${col})`;
+    if (r < 1.1) ctx.fillRect(p[0] - r, p[1] - r, r * 2, r * 2);
+    else { ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, 7); ctx.fill(); }
+  });
+  ctx.globalAlpha = 1;
+  // 名前のある星・星座の線に使う星（位置だけ計算し、タップで選べるようにする）
+  for (const s of starData) {
+    s.enu = mulMV(M, s.v); s.p = proj(s.enu);
+    if (s.name && onScreen(s.p, 20) && s.mag <= view.lim + 0.5) picks.push({ kind: 'star', id: s.id, x: s.p[0], y: s.p[1], r: 4, pri: 2 });
   }
 
   // 地面（地平線より下）
@@ -397,6 +473,7 @@ function selectedPoint() {
   if (s.kind === 'moon') return moonP;
   if (s.kind === 'planet') return planetById[s.id].p;
   if (s.kind === 'probe') return probeById[s.id].p;
+  if (s.kind === 'cstar' || s.kind === 'dstar') { const S = s.kind === 'cstar' ? core : deep; if (!S) return null; return proj(mulMV(lastM, [S.v[s.id * 3], S.v[s.id * 3 + 1], S.v[s.id * 3 + 2]])); }
   return null;
 }
 
@@ -461,17 +538,29 @@ function where(v) {
   const { az, alt } = azAlt(v);
   return `いま ${dirName(az)} ${Math.round(az)}°・高さ ${alt >= 0 ? '+' : '−'}${Math.abs(Math.round(alt))}°` + (alt < 0 ? '<br>（地平線の下：地球の向こう側にあります）' : '');
 }
+function factsText(f) {
+  const parts = [];
+  if (f.distLy) parts.push(`距離 約${f.distLy >= 1000 ? Math.round(f.distLy / 100) * 100 : f.distLy}光年`);
+  if (f.T) parts.push(`${f.colorName}星（表面温度 約${f.T.toLocaleString()}度）`);
+  return parts.length ? '・' + parts.join('・') : '';
+}
 function seasonText(c) { return c.season === '南の空' ? '日本からは見えにくい南の空の星座' : `見ごろは${c.season}の夜`; }
 
 function showInfo(hit) {
   let kind = '', title = '', meta = '', text = '';
   if (hit.kind === 'star' && hit.id.startsWith('ple_')) hit = { kind: 'dso', id: 'm45' };
   if (hit.kind === 'star') {
-    const s = starById[hit.id], c = consOf[hit.id];
+    const s = starById[hit.id], c = consOf[hit.id], f = s.core != null ? starFacts(core, s.core) : null;
     kind = c ? c.name + 'の星' : '恒星';
     title = s.name || (c ? c.name + 'の星' : '名前のない星');
-    meta = `明るさ ${s.mag.toFixed(1)}等<br>${where(s.enu)}`;
+    meta = `明るさ ${s.mag.toFixed(1)}等${f ? factsText(f) : ''}<br>${where(s.enu)}`;
     text = STAR_INFO[hit.id] || (c ? `${c.name}をつくる星のひとつです。${c.desc}` : '');
+  } else if (hit.kind === 'cstar' || hit.kind === 'dstar') {
+    const S = hit.kind === 'cstar' ? core : deep, k = hit.id, f = starFacts(S, k);
+    kind = '恒星'; title = `${f.con}の星`;
+    meta = `明るさ ${f.mag.toFixed(1)}等${factsText(f)}<br>${where(mulMV(lastM, [S.v[k * 3], S.v[k * 3 + 1], S.v[k * 3 + 2]]))}`;
+    text = f.mag > 6 ? '肉眼では見えない暗さの星です。双眼鏡や望遠鏡なら見えます。' : f.mag > 4.5 ? '空の暗い場所なら肉眼で見える星です。' : '';
+    text += '（データ: HYG Database）';
   } else if (hit.kind === 'cons') {
     const c = consById[hit.id];
     kind = '星座'; title = c.name;
@@ -532,6 +621,16 @@ function pickAt(x, y) {
   for (const p of picks) {
     const d = Math.hypot(p.x - x, p.y - y), lim = Math.max(p.r + 10, p.pri >= 2 ? 26 : 16);
     if (d < lim) { const s = d - p.pri * 8; if (s < bs) { bs = s; best = p; } }
+  }
+  // 名前のない星も選べるように、指のいちばん近くの星を探す（明るい星ほど選ばれやすい）
+  let star = null, ss = 1e9;
+  forVisibleStars((S, k, p) => {
+    const d = Math.hypot(p[0] - x, p[1] - y); if (d > 18) return;
+    const s = d + S.mag[k] * 1.5; if (s < ss) { ss = s; star = { S, k }; }
+  });
+  if (star && !best) {
+    const named = star.S === core && coreToStar.get(star.k);
+    return named ? { kind: 'star', id: named } : { kind: star.S === core ? 'cstar' : 'dstar', id: star.k };
   }
   if (best) return best;
   let bestSeg = null, bd = 12;
@@ -618,7 +717,7 @@ $('setOffset').addEventListener('input', e => { st.headingOffset = +e.target.val
 $('setCamFov').addEventListener('input', e => { st.camFov = +e.target.value; $('camFovVal').textContent = st.camFov + '°'; });
 function updateSetInfo() {
   const sensor = { fused: 'ジャイロ＋方位の補正（北のずれ ' + (sens.yaw == null ? '—' : Math.round(sens.yaw * R2D) + '°') + '）', abs: '方位センサーのみ', rel: '北が分からないモード（補正で合わせてください）', drag: 'センサーなし（ドラッグで見回す）', none: '確認中' }[st.sensor] + (sens.ios ? '・iPhone' : '');
-  $('setInfo').textContent = `向き：${sensor}\n場所：${fmtLat(st.lat)} ${fmtLon(st.lon)}（${st.locSrc}）\n星のデータ：明るい星 ${STARS.length}個・星座 ${CONSTELLATIONS.length}個（試作）`;
+  $('setInfo').textContent = `向き：${sensor}\n場所：${fmtLat(st.lat)} ${fmtLon(st.lon)}（${st.locSrc}）\n星のデータ：${core.n.toLocaleString()}個（6.5等まで）＋拡大時 ${deep ? deep.n.toLocaleString() + "個" : "約7万5千個"}（9等まで）・HYG Database（CC BY-SA 4.0）`;
 }
 
 // カメラ
