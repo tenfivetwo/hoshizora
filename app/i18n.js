@@ -249,6 +249,9 @@ function applyStaticEnglish() {
   const so = q('#setStab').options; so[0].text = 'Low (follows motion quickly)'; so[1].text = 'Medium (recommended)'; so[2].text = 'High (best for holding still)';
   setFirstText(q('#setCamFov').closest('label').querySelector('span'), 'Camera field of view ');
   setFirstText(q('#setDiag').closest('label'), ' Show sensor details (for troubleshooting)');
+  setFirstText(q('#setWalk').closest('label'), ' Dim the screen while walking');
+  q('#walkTitle').textContent = 'You seem to be walking';
+  q('#walkText').innerHTML = 'Please stop before you look.<br>The screen returns when you stand still';
   q('.credits summary').textContent = 'Sources & licenses';
   q('.credits ul').innerHTML = [
     '<li><b>Star data</b>: HYG Database v4.1 (David Nash) <a href="https://github.com/astronexus/HYG-Database" target="_blank" rel="noopener">source</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>. The processed data in this app is also CC BY-SA 4.0.</li>',

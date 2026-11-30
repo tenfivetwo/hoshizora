@@ -1,7 +1,7 @@
 'use strict';
 const tr = T;   // starFacts など T が別の意味で使われる場所用
 // 版の番号（公開する前に node tools/bump-version.mjs で上げる）
-const APP_VERSION = '2026-11-30.15';
+const APP_VERSION = '2026-11-30.16';
 // 星空ビュー（試作）本体
 const $ = id => document.getElementById(id);
 const cv = $('sky'), ctx = cv.getContext('2d');
@@ -67,7 +67,7 @@ let deep = null, deepLoading = false;
 function ensureDeep() {
   if (deep || deepLoading) return;
   deepLoading = true;
-  fetch('stars-deep.json?v=2026-11-30.15').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
+  fetch('stars-deep.json?v=2026-11-30.16').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
     .catch(() => { deepLoading = false; });
 }
 const view = { lim: 5.5, M: null };
@@ -1186,6 +1186,55 @@ function getLocation() {
   { enableHighAccuracy: false, timeout: 15000, maximumAge: 600000 });
 }
 
+// ---- 歩きの検知：加速度の大きさ（重力込み）から、歩くときの規則的な上下の揺れを数える ----
+// スマホを回す・傾けるだけでは重力込みの大きさはほぼ変わらない（約9.8）ので数えない。
+// 1歩 = 揺れの山（基準から +0.8 m/s² 以上、前の山から0.3秒以上あける）。
+// 直近5秒に6歩以上・最初から最後まで3秒以上・歩く速さの間隔（平均0.35〜1秒）で、そろっている（ばらつき25%未満）→ 暗くする。
+// さらに揺れの波そのものが1歩の間隔でくり返しているか（自己相関 0.45 以上）も見て、乗り物の不規則な振動と見分ける。最後の1歩から2秒で戻す
+const walk = { on: true, base: null, y: 0, p1: 0, p2: 0, t: 0, steps: [], walking: false, last: 0, events: 0, buf: [], per: 0 };
+try { walk.on = localStorage.getItem('hoshizora.walk') !== 'off'; } catch (e) { }
+$('setWalk').checked = walk.on;
+$('setWalk').addEventListener('change', e => { walk.on = e.target.checked; try { localStorage.setItem('hoshizora.walk', walk.on ? 'on' : 'off'); } catch (err) { } if (!walk.on) setWalking(false); });
+function setWalking(on) { if (walk.walking === on) return; walk.walking = on; $('walkVeil').classList.toggle('hide', !on); }
+function onMotion(e) {
+  const a = e.accelerationIncludingGravity; if (!a || a.x == null) return;
+  const now = performance.now() / 1000, m = Math.hypot(a.x, a.y, a.z);
+  walk.events++;
+  const dt = walk.t ? clamp(now - walk.t, 0.001, 0.2) : 0.016; walk.t = now;
+  if (walk.base == null) walk.base = m;
+  walk.base += (m - walk.base) * Math.min(1, dt / 1.0);          // ゆっくりした基準（約9.8）
+  walk.y += (m - walk.base - walk.y) * Math.min(1, dt / 0.05);   // 細かい震えをならす
+  // 山を見つける（1つ前が両隣より高く、しきい値を超えている）
+  if (walk.p1 > 0.8 && walk.p1 >= walk.p2 && walk.p1 > walk.y && now - walk.last > 0.3) { walk.last = now; walk.steps.push(now); }
+  walk.p2 = walk.p1; walk.p1 = walk.y;
+  walk.buf.push(now, walk.y); while (walk.buf.length && now - walk.buf[0] > 5) walk.buf.splice(0, 2);
+  while (walk.steps.length && now - walk.steps[0] > 5) walk.steps.shift();
+  if (!walk.on) return;
+  if (walk.walking) { if (now - walk.last > 2) setWalking(false); return; }
+  const s = walk.steps; if (s.length < 6 || now - walk.last > 1) return;
+  const iv = s.slice(1).map((t, i) => t - s[i]), mean = iv.reduce((x, y) => x + y, 0) / iv.length;
+  const sd = Math.sqrt(iv.reduce((x, y) => x + (y - mean) ** 2, 0) / iv.length);
+  if (s[s.length - 1] - s[0] >= 3 && mean > 0.35 && mean < 1.0 && sd / mean < 0.25 && Math.max(...iv) < 1.2) { walk.per = periodicity(); if (walk.per > 0.45) setWalking(true); }
+}
+// 直近5秒の揺れを 0.02秒ごとに並べ直し、0.35〜1秒ずらしたときにどれだけ重なるか（1 = 同じ波のくり返し、0 = 無関係）
+function periodicity() {
+  const b = walk.buf, n = b.length / 2; if (n < 30) return 0;
+  const t0 = b[0], t1 = b[b.length - 2], step = 0.02, x = [];
+  for (let t = t0, j = 0; t <= t1; t += step) { while (j < n - 2 && b[(j + 1) * 2] < t) j++; const ta = b[j * 2], tb = b[j * 2 + 2], k = tb > ta ? (t - ta) / (tb - ta) : 0; x.push(b[j * 2 + 1] + (b[j * 2 + 3] - b[j * 2 + 1]) * clamp(k, 0, 1)); }
+  const m = x.reduce((p, q) => p + q, 0) / x.length; for (let i = 0; i < x.length; i++) x[i] -= m;
+  let best = 0;
+  for (let L = Math.round(0.35 / step); L <= Math.round(1.0 / step) && L < x.length - 20; L++) {
+    let sxy = 0, sxx = 0, syy = 0;
+    for (let i = 0; i + L < x.length; i++) { sxy += x[i] * x[i + L]; sxx += x[i] * x[i]; syy += x[i + L] * x[i + L]; }
+    const r = sxy / Math.sqrt(sxx * syy || 1); if (r > best) best = r;
+  }
+  return best;
+}
+function walkDiag() {
+  const s = walk.steps, iv = s.slice(1).map((t, i) => t - s[i]), mean = iv.length ? iv.reduce((x, y) => x + y, 0) / iv.length : 0;
+  return `${T('歩きの検知', 'Walk detection')}：${walk.on ? '' : T('切 ', 'off ')}${T('5秒の歩数', 'steps/5s')} ${s.length}${mean ? T('・間隔 ', ' · interval ') + mean.toFixed(2) + T('秒', 's') : ''}${walk.per ? T('・くり返し ', ' · periodicity ') + walk.per.toFixed(2) : ''}${walk.walking ? T('・歩いている', ' · walking') : ''}（${T('受信', 'events')} ${walk.events}）`;
+}
+
 // ---- 起動時の注意（毎回） ----
 setTimeout(() => { $('go').disabled = false; $('goText').textContent = T('わかりました', 'I understand'); }, 2000);
 $('go').addEventListener('click', async () => {
@@ -1193,12 +1242,14 @@ $('go').addEventListener('click', async () => {
   try {
     if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
       const r = await DeviceOrientationEvent.requestPermission();
+      if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') { try { await DeviceMotionEvent.requestPermission(); } catch (e) { } }
       if (r !== 'granted') toast(T('向きのセンサーが許可されませんでした。<br>指でドラッグして見回せます', 'Motion sensor access was denied.<br>Drag with your finger to look around'));
     }
   } catch (e) { }
   startQuatSensors();
   addEventListener('deviceorientationabsolute', e => onOrient(e, true));
   addEventListener('deviceorientation', e => onOrient(e, false));
+  addEventListener('devicemotion', onMotion);
   setTimeout(() => {
     if (st.sensor === 'none') { st.sensor = 'drag'; toast(T('向きのセンサーが見つかりません。<br>指やマウスでドラッグすると見回せます', 'No motion sensor found.<br>Drag with your finger or mouse to look around')); }
     else if (st.sensor === 'rel' && sens.ios) toast(T('北の向きを合わせるため、<br>いったんスマホを水平に近づけてください', 'To find north,<br>hold your phone closer to flat for a moment'));
@@ -1368,6 +1419,7 @@ function updateDiag() {
     `${T('画面の向き', 'View')}：${f(view)} (${T('高さ', 'alt')} ${Math.round(Math.asin(clamp(V.F[2], -1, 1)) * R2D)}°)`,
     `${T('ジャイロ側', 'Gyro')}：${f(rel)}  ${T('方位センサー側', 'Compass')}：${f(abs)}`,
     `${T('北のずれ補正', 'North offset')}：${sens.yaw == null ? '—' : (sens.yaw * R2D).toFixed(1) + '°'}`,
+    walkDiag(),
     `${T('2秒間の左右の動き：画面', 'Sway in 2 s: view')} ${spread(diagHist.map(h => h.view)).toFixed(1)}° / ${T('方位センサー', 'compass')} ${spread(diagHist.map(h => h.abs)).toFixed(1)}°`,
   ].join('\n');
 }
