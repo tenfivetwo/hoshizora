@@ -123,3 +123,24 @@ body.camera #cam{display:block}
   .sfig img{height:110px}
   .sfig canvas{height:100px}
 }
+
+/* 横向き：星座〜設定のボタンは右に縦に並べる（ファイルの最後に書いて、上の決まりより優先する） */
+@media (orientation: landscape) and (max-height: 560px) {
+  .bar{left:auto;right:calc(env(safe-area-inset-right) + 8px);top:calc(50% + 20px);bottom:auto;transform:translateY(-50%);width:64px;height:auto;max-width:none;margin:0;flex-direction:column;justify-content:center;gap:4px;padding:8px 0;border-radius:20px}
+  .btn{min-width:0}
+  .sbtn{top:calc(env(safe-area-inset-top) + 10px);right:calc(env(safe-area-inset-right) + 22px)}
+  .where{left:calc(env(safe-area-inset-left) + 10px);right:auto;top:auto;bottom:calc(env(safe-area-inset-bottom) + 8px);width:auto;text-align:left}
+  .zoom{right:auto;left:calc(env(safe-area-inset-left) + 14px)}
+  .sheet,.panel{right:calc(env(safe-area-inset-right) + 84px);bottom:calc(env(safe-area-inset-bottom) + 10px);max-height:calc(100vh - 70px)}
+}
+
+/* 出典・ライセンス */
+.panel{max-height:calc(100vh - 200px);overflow:auto}
+.credits{margin-top:8px;font-size:11px;line-height:1.6}
+.credits summary{cursor:pointer;color:#9cc7ff;font-size:12px}
+.credits ul{margin:6px 0;padding-left:18px}
+.credits a{color:#ffd36e}
+.pcred div{margin:2px 0;opacity:.85}
+@media (orientation: landscape) and (max-height: 560px) {
+  .panel{max-height:calc(100vh - 70px)}
+}

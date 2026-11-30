@@ -169,30 +169,21 @@ const wrapPi = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 // 向きの読み方
 //  向きはジャイロ中心のセンサー（手で動かしても揺れにくい）で読み、北の方角だけを方位センサー（磁気）でゆっくり合わせる。
-//  ジャイロ中心のセンサーが無い端末では、方位センサーの値をそのまま使う（加速や磁気で揺れやすい）
-const sens = { rel: null, relT: 0, abs: null, absT: 0, yaw: null, ios: false };
-function onOrient(e, isAbs) {
-  if (e.beta == null || e.gamma == null) return;
-  const now = performance.now();
-  if (typeof e.webkitCompassHeading === 'number' && !isNaN(e.webkitCompassHeading)) {
-    sens.ios = true;   // iPhone：1つの値に、ジャイロの向き（alpha）と方位（webkitCompassHeading）の両方が入っている
-    if (e.alpha != null) { sens.rel = viewFromEuler(e.alpha, e.beta, e.gamma); sens.relT = now; }
-    sens.abs = viewFromEuler(360 - e.webkitCompassHeading, e.beta, e.gamma); sens.absT = now;
-  } else if (isAbs || e.absolute === true) {
-    if (e.alpha == null) return;
-    sens.abs = viewFromEuler(e.alpha, e.beta, e.gamma); sens.absT = now;
-  } else {
-    if (e.alpha == null) return;
-    sens.rel = viewFromEuler(e.alpha, e.beta, e.gamma); sens.relT = now;
-  }
-  // ジャイロの向きと方位センサーの向きの「北のずれ」を、ゆっくり（約4秒かけて）合わせる。
-  // 方位センサーの値が来たときだけ合わせ、傾きがジャイロと3°以上ちがうとき（手を動かしている最中）は使わない
-  const fromAbs = sens.ios || isAbs || e.absolute === true;
+//  Android の Chrome では、向きを「回転そのもの（クォータニオン）」で受け取る（RelativeOrientationSensor / AbsoluteOrientationSensor）。
+//  3つの角度（alpha・beta・gamma）で受け取る方式は、スマホを立てた姿勢（地平線を見るとき）で値が大きく揺れる（ジンバルロック）ため。
+//  クォータニオンが使えない端末（iPhone など）は、3つの角度の方式を使う。
+const sens = { rel: null, relT: 0, abs: null, absT: 0, yaw: null, yawT: 0, ios: false, eulerAbs: null, eulerAbsT: 0 };
+const qs = { on: false, lastT: 0, conv: 0, votes: 0 };   // conv: 1 = そのまま, -1 = 逆回転（向きの決まりを最初に確かめる）
+
+// ジャイロ（rel）と方位センサー（abs）をまとめて、画面の向きを決める
+function fuse(now, fromAbs) {
+  // 「北のずれ」を約4秒かけて合わせる。方位センサーの傾きがジャイロと3°以上ちがうとき（手を動かしている最中）は使わない
   if (fromAbs && sens.abs && sens.rel && now - sens.relT < 300) {
     const d = wrapPi(refAz(sens.abs) - refAz(sens.rel));
     if (sens.yaw == null) { sens.yaw = d; sens.yawT = now; }
     else {
-      const tilt = Math.max(Math.abs(Math.asin(sens.abs.F[2]) - Math.asin(sens.rel.F[2])), Math.abs(Math.asin(sens.abs.U[2]) - Math.asin(sens.rel.U[2]))) * R2D;
+      const a = sens.abs, r = sens.rel;
+      const tilt = Math.max(Math.abs(a.F[2] - r.F[2]), Math.abs(a.U[2] - r.U[2]), Math.abs(a.R[2] - r.R[2])) * R2D;
       const dt = Math.min(0.2, (now - (sens.yawT || now)) / 1000); sens.yawT = now;
       if (tilt < 3) sens.yaw = wrapPi(sens.yaw + wrapPi(d - sens.yaw) * (1 - Math.exp(-dt / 4)));
     }
@@ -205,6 +196,66 @@ function onOrient(e, isAbs) {
   else return;
   st.sensor = mode;
   target = rotView(view, st.headingOffset * D2R);
+}
+
+// 3つの角度で受け取る方式
+function onOrient(e, isAbs) {
+  if (e.beta == null || e.gamma == null) return;
+  const now = performance.now();
+  const useEuler = !(qs.on && now - qs.lastT < 500);   // クォータニオンが届いている間は使わない
+  if (typeof e.webkitCompassHeading === 'number' && !isNaN(e.webkitCompassHeading)) {
+    sens.ios = true;   // iPhone：1つの値に、ジャイロの向き（alpha）と方位（webkitCompassHeading）の両方が入っている
+    if (e.alpha != null) { sens.rel = viewFromEuler(e.alpha, e.beta, e.gamma); sens.relT = now; }
+    sens.abs = viewFromEuler(360 - e.webkitCompassHeading, e.beta, e.gamma); sens.absT = now;
+    fuse(now, true);
+  } else if (isAbs || e.absolute === true) {
+    if (e.alpha == null) return;
+    const v = viewFromEuler(e.alpha, e.beta, e.gamma);
+    sens.eulerAbs = v; sens.eulerAbsT = now;
+    if (useEuler) { sens.abs = v; sens.absT = now; fuse(now, true); }
+  } else {
+    if (e.alpha == null || !useEuler) return;
+    sens.rel = viewFromEuler(e.alpha, e.beta, e.gamma); sens.relT = now;
+    fuse(now, false);
+  }
+}
+
+// クォータニオンで受け取る方式（referenceFrame: 'screen' なので、画面の向きは自動で反映される）
+function quatView(q, inverse) {
+  let [x, y, z, w] = q; if (inverse) { x = -x; y = -y; z = -z; }
+  const c1 = [2 * (x * y - z * w), 1 - 2 * (x * x + z * z), 2 * (y * z + x * w)];   // 画面の上
+  const c2 = [2 * (x * z + y * w), 2 * (y * z - x * w), 1 - 2 * (x * x + y * y)];   // 画面から手前
+  return orthoView([-c2[0], -c2[1], -c2[2]], c1);
+}
+// 最初に、3つの角度の方式と見比べて、回転の向きの決まりを確かめる（5回続けて合えば決める）
+function decideQuat(q) {
+  const e = sens.eulerAbs; if (!e || performance.now() - sens.eulerAbsT > 300) return;
+  const a = quatView(q, false), b = quatView(q, true);
+  if (dot(a.F, e.F) > 0.9 && dot(a.U, e.U) > 0.8) { qs.votes = Math.max(0, qs.votes) + 1; if (qs.votes >= 5) qs.conv = 1; }
+  else if (dot(b.F, e.F) > 0.9 && dot(b.U, e.U) > 0.8) { qs.votes = Math.min(0, qs.votes) - 1; if (qs.votes <= -5) qs.conv = -1; }
+}
+function startQuatSensors() {
+  if (!('RelativeOrientationSensor' in window) || !('AbsoluteOrientationSensor' in window)) return;
+  try {
+    const opt = { frequency: 60, referenceFrame: 'screen' };
+    const rel = new RelativeOrientationSensor(opt), abs = new AbsoluteOrientationSensor(opt);
+    const stop = () => { qs.on = false; try { rel.stop(); abs.stop(); } catch (e) { } };
+    rel.addEventListener('error', stop); abs.addEventListener('error', stop);
+    abs.addEventListener('reading', () => {
+      if (!abs.quaternion) return;
+      if (!qs.conv) { decideQuat(abs.quaternion); return; }
+      const now = performance.now();
+      sens.abs = quatView(abs.quaternion, qs.conv < 0); sens.absT = now; qs.on = true; qs.lastT = now;
+      fuse(now, true);
+    });
+    rel.addEventListener('reading', () => {
+      if (!rel.quaternion || !qs.conv) return;
+      const now = performance.now();
+      sens.rel = quatView(rel.quaternion, qs.conv < 0); sens.relT = now; qs.on = true; qs.lastT = now;
+      fuse(now, false);
+    });
+    rel.start(); abs.start();
+  } catch (e) { qs.on = false; }
 }
 
 function updateView() {
@@ -807,8 +858,20 @@ setOffset(0);
 $('setOffset').addEventListener('input', e => { st.headingOffset = +e.target.value; $('offVal').textContent = (st.headingOffset > 0 ? '+' : '') + st.headingOffset + '°'; });
 $('setCamFov').addEventListener('input', e => { st.camFov = +e.target.value; $('camFovVal').textContent = st.camFov + '°'; });
 function updateSetInfo() {
-  const sensor = { fused: 'ジャイロ＋方位の補正（北のずれ ' + (sens.yaw == null ? '—' : Math.round(sens.yaw * R2D) + '°') + '）', abs: '方位センサーのみ', rel: '北が分からないモード（補正で合わせてください）', drag: 'センサーなし（ドラッグで見回す）', none: '確認中' }[st.sensor] + (sens.ios ? '・iPhone' : '');
-  $('setInfo').textContent = `向き：${sensor}\n場所：${fmtLat(st.lat)} ${fmtLon(st.lon)}（${st.locSrc}）\n星のデータ：${core.n.toLocaleString()}個（6.5等まで）＋拡大時 ${deep ? deep.n.toLocaleString() + "個" : "約7万5千個"}（9等まで）・HYG Database（CC BY-SA 4.0）`;
+  const sensor = { fused: (qs.on ? '回転で受け取る・' : '角度で受け取る・') + 'ジャイロ＋方位の補正（北のずれ ' + (sens.yaw == null ? '—' : Math.round(sens.yaw * R2D) + '°') + '）', abs: '方位センサーのみ', rel: '北が分からないモード（補正で合わせてください）', drag: 'センサーなし（ドラッグで見回す）', none: '確認中' }[st.sensor] + (sens.ios ? '・iPhone' : '');
+  $('setInfo').textContent = `向き：${sensor}\n場所：${fmtLat(st.lat)} ${fmtLon(st.lon)}（${st.locSrc}）\n星のデータ：${core.n.toLocaleString()}個（6.5等まで）＋拡大時 ${deep ? deep.n.toLocaleString() + "個" : "約7万5千個"}（9等まで）`;
+}
+// 写真の出典の一覧（設定の「出典・ライセンス」）
+const PHOTO_NAME = { sun: '太陽', mercury: '水星', venus: '金星', mars: '火星', jupiter: '木星', saturn: '土星', uranus: '天王星', neptune: '海王星', m45: 'すばる', m42: 'オリオン大星雲', m31: 'アンドロメダ銀河', magellan: '大・小マゼラン雲', voyager: 'ボイジャー', pioneer: 'パイオニア', newhorizons: 'ニュー・ホライズンズ', parker: 'パーカー・ソーラー・プローブ', solarorbiter: 'ソーラー・オービター' };
+const LICENSE_URL = { 'CC BY-SA 3.0 igo': 'https://creativecommons.org/licenses/by-sa/3.0/igo/deed.ja' };
+function link(href, text) { const a = document.createElement('a'); a.href = href; a.target = '_blank'; a.rel = 'noopener'; a.textContent = text; return a; }
+for (const [key, c] of Object.entries(IMG_CREDITS)) {
+  const row = document.createElement('div');
+  const b = document.createElement('b'); b.textContent = (PHOTO_NAME[key] || key) + '：';
+  row.append(b, (c.author || '作者不明') + ' ／ ');
+  row.append(LICENSE_URL[c.license] ? link(LICENSE_URL[c.license], c.license) : c.license);
+  row.append('（', link(c.page, '写真のページ'), '）');
+  $('photoCredits').append(row);
 }
 
 // カメラ
@@ -850,6 +913,7 @@ $('go').addEventListener('click', async () => {
       if (r !== 'granted') toast('向きのセンサーが許可されませんでした。<br>指でドラッグして見回せます');
     }
   } catch (e) { }
+  startQuatSensors();
   addEventListener('deviceorientationabsolute', e => onOrient(e, true));
   addEventListener('deviceorientation', e => onOrient(e, false));
   setTimeout(() => {
@@ -942,7 +1006,7 @@ function drawTarget() {
     const ang = Math.acos(clamp(f, -1, 1)) * R2D;
     const p = proj(v);
     const land = W > H;
-    const top = land ? 92 : 128, bottom = H - (land ? 84 : 128), left = 28, right = W - 28;
+    const top = land ? 92 : 128, bottom = H - (land ? 60 : 128), left = 28, right = W - (land ? 96 : 28);   // 横向きはボタンが右にある
     const now = performance.now() / 1000;
     if (p && p[0] > left && p[0] < right && p[1] > top && p[1] < bottom) {
       // 画面の中：点滅する二重の輪
