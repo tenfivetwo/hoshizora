@@ -2,6 +2,7 @@
 // 使い方: node tools/fetch-images.mjs
 // 写真は、使用条件を確かめたもの（パブリックドメイン、または出典を書けば使えるもの）だけ
 import { writeFile, mkdir } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 
@@ -25,7 +26,9 @@ const FILES = {
   newhorizons: 'File:New Horizons spacecraft model 2.png',
   parker: 'File:Solar Probe Plus spacecraft on approach to the sun.jpg',
   solarorbiter: 'File:Solar Orbiter- journey around the Sun ESA21809047.jpg',
+  moon: 'File:Moon nearside LRO.jpg',   // 拡大したときの月の表面（北が上・正面から見た月）
 };
+const all = process.argv.includes('--all');   // すでにある写真も取り直すとき
 const OK = /^(Public domain|CC0|No restrictions|CC BY(-SA)? \d\.\d( igo)?)$/i;
 const strip = s => String(s || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -34,11 +37,14 @@ await mkdir(imgDir, { recursive: true });
 const credits = {};
 for (const [id, title] of Object.entries(FILES)) {
   await sleep(3000);
-  const q = new URLSearchParams({ action: 'query', format: 'json', titles: title, prop: 'imageinfo', iiprop: 'url|extmetadata|mime', iiurlwidth: '480' });
+  const q = new URLSearchParams({ action: 'query', format: 'json', titles: title, prop: 'imageinfo', iiprop: 'url|extmetadata|mime', iiurlwidth: id === 'moon' ? '512' : '480' });
   const j = await (await fetch('https://commons.wikimedia.org/w/api.php?' + q, { headers: { 'User-Agent': UA } })).json();
   const ii = Object.values(j.query.pages)[0].imageinfo[0], m = ii.extmetadata;
   const license = strip(m.LicenseShortName?.value);
   if (!OK.test(license)) { console.log('使わない（使用条件）:', id, license); continue; }
+  // すでにある写真は取り直さず、出典だけ書き直す
+  const have = ['jpg', 'png'].find(e => existsSync(join(imgDir, `${id}.${e}`)));
+  if (have && !all) { credits[id] = { src: `img/${id}.${have}`, title: title.replace(/^File:/, ''), author: strip(m.Artist?.value).slice(0, 160), license, page: ii.descriptionurl }; continue; }
   await sleep(3000);
   const res = await fetch(ii.thumburl, { headers: { 'User-Agent': UA } });
   if (!res.ok) { console.log('取得できず:', id, res.status); continue; }

@@ -13,6 +13,7 @@
 | `app/` | 試作アプリ本体（`index.html` / `style.css` / `app.js` / `sky.js` / `stars.js`） |
 | `app/stars-core.js`・`app/stars-deep.json` | 星のデータ（HYG Database から作る。6.5等まで／6.5〜9等） |
 | `app/probes.js` | 探査機の位置データ（NASA/JPL Horizons から作る） |
+| `app/deep.js`・`app/deep-info.js`・`app/deep-images.js`・`app/deep/` | 拡大すると形が見える天体（位置と大きさは OpenNGC から `tools/build-deep.mjs` で作る。名前と説明は手書き。写真は `tools/fetch-deep-images.mjs` で CDS hips2fits から切り出す） |
 | `app/img/` | 説明の写真と出典（`credits.js`） |
 | `app/icon.svg` | アイコンの元の絵。変えたら http://localhost:8760/tools/make-icons.html を開くと `app/icons/` の PNG を作り直し、index.html と manifest のアイコンの `?v=` も自動で今の日付の番号に上がる（物探しカメラ・親子チャットと同じ方式）。iPhone はホーム画面から消して追加し直すと新しいアイコンになる。Android は次に開いたあと、しばらくして変わる |
 | `tools/serve.mjs` | パソコンで確かめるための小さなサーバー（`node tools/serve.mjs` → http://localhost:8760/） |
@@ -33,7 +34,8 @@
 | 星の並び（冬・夏・春の大三角、秋の四辺形、冬のダイヤモンド、北斗七星、南斗六星、春の大曲線）を、星座ボタンで金色の点線として一緒に出す | できた |
 | 惑星（水星〜海王星） | できた |
 | 探査機：ボイジャー1号・2号、パイオニア10号・11号、ニュー・ホライズンズ、パーカー・ソーラー・プローブ、ソーラー・オービター | できた |
-| ピンチで拡大・縮小（×0.5〜×7.5）。何もない所をダブルタップで元に戻す | できた（実機は未確認） |
+| ピンチで拡大・縮小（×0.5〜×30）。何もない所をダブルタップで元に戻す | できた |
+| 拡大すると星雲・銀河・星団が写真の形で見える（メシエ天体110・南天の有名な天体10・大小マゼラン雲。写真は空の向きに合わせて回し、大きさも空どおり）。月も拡大すると表面の写真で、いまの満ち欠けどおりに影がつく | できた（実機は未確認） |
 | カメラの映像に重ねる（ボタン）。画角と方角は「設定」で合わせる | できた（実機は未確認） |
 | 天体をタップすると説明。名前のない星も、距離・色・表面温度を出す | できた |
 | 説明の写真・図：太陽・惑星・星雲・銀河・探査機は写真、星は太陽との大きさ比べの図、星座・星の並びは星図、月はいまの満ち欠け | できた |
@@ -55,6 +57,9 @@
 
 ## データと写真の出典
 
+- 星雲・銀河の位置と大きさ：OpenNGC（Mattia Verga, https://github.com/mattiaverga/OpenNGC ）CC BY-SA 4.0
+- 拡大したときの星雲・銀河の写真：Pan-STARRS1（PS1 Science Consortium / MAST, STScI）と Digitized Sky Survey（STScI/NASA、CC BY-NC-SA＝非営利のみ）。CDS の hips2fits で切り出し。明るく広がった星雲・大きな天体（25分角以上）・南の空は DSS2、ほかは Pan-STARRS。**アプリを有料にする場合は、DSS2 の写真を差し替える必要がある**
+- 月の表面：NASA/GSFC/Arizona State University（LRO、パブリックドメイン）
 - 星：HYG Database v4.1（David Nash, https://github.com/astronexus/HYG-Database ）CC BY-SA 4.0。`app/stars-core.js`・`app/stars-deep.json` はこれを加工したもので、同じ CC BY-SA 4.0 とする
 - 探査機の位置：NASA/JPL Horizons System（https://ssd.jpl.nasa.gov/horizons/ ）
 - 惑星の位置：JPL の近似軌道要素（E. M. Standish, "Keplerian Elements for Approximate Positions of the Major Planets"）
@@ -79,3 +84,4 @@
 - 2026-11-30：版 2026-11-30.8 で、iPhone 実機の「地平線で左右に動く」が直ったことを利用者が確認。iPhone で検索欄の下が切れる（キーボード上の帯の分だけ見える範囲が小さい）問題を直した：キーボードが出ているときは検索欄を方角の表示のすぐ下まで上げ、キーボードのすぐ上までの高さを使う（版 2026-11-30.9、同日 iPhone 実機で確認）
 - 2026-11-30：ホーム画面のアイコンの更新を、物探しカメラ・親子チャットと同じ方式にそろえた（アイコンを作り直すと ?v= が自動で上がる。manifest に SVG のアイコンも追加）。同日、利用者が iPhone のホーム画面に追加し直して確認
 - 2026-11-30：手ぶれ補正を追加（利用者の依頼、おすすめの形）。擬似的な手の震え（約0.23°）で、止めているときの揺れは これまで0.162° → 中0.079°（約半分）・強0.053°。速く90°振り向いたときの遅れは これまで最大5.7° → 中6.1°・強8.0°。画面の幅や高さが一瞬0になると地面の描画で止まる不具合も直した
+- 2026-11-30：拡大すると星雲・銀河が写真の形で見えるようにした（122天体）。拡大の上限を ×30 に。月も拡大すると表面の写真で満ち欠けどおりに表示。Pan-STARRS は明るい星雲（オリオン大星雲など）を白飛び・背景の引き過ぎで壊してしまうので、星雲と大きな天体は DSS2 にした。写真の空の明るさは読み込むときに差し引いて、天体だけが浮かぶようにした

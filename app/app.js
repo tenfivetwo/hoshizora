@@ -1,13 +1,13 @@
 'use strict';
 // 版の番号（公開する前に node tools/bump-version.mjs で上げる）
-const APP_VERSION = '2026-11-30.10';
+const APP_VERSION = '2026-11-30.11';
 // 星空ビュー（試作）本体
 const $ = id => document.getElementById(id);
 const cv = $('sky'), ctx = cv.getContext('2d');
 const cc = $('compass'), cctx = cc.getContext('2d');
 let W = 0, H = 0, DPR = 1;
 
-const BASEFOV = 60, MINFOV = 8, MAXFOV = 120;
+const BASEFOV = 60, MINFOV = 2, MAXFOV = 120;   // 拡大は ×30（視野2°）まで
 const st = {
   lat: 35.68, lon: 139.77, locSrc: '仮：東京',
   timeOffset: 0,          // 分
@@ -64,7 +64,7 @@ let deep = null, deepLoading = false;
 function ensureDeep() {
   if (deep || deepLoading) return;
   deepLoading = true;
-  fetch('stars-deep.json?v=2026-11-30.10').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
+  fetch('stars-deep.json?v=2026-11-30.11').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
     .catch(() => { deepLoading = false; });
 }
 const view = { lim: 5.5, M: null };
@@ -120,8 +120,62 @@ function distText(au) {
   const lt = sec < 3600 ? `光で約${Math.round(sec / 60)}分` : sec < 86400 * 2 ? `光で約${(sec / 3600).toFixed(1)}時間` : `光で約${(sec / 86400).toFixed(1)}日`;
   return `地球から ${au.toFixed(au < 10 ? 2 : 1)} au（${kmT}・${lt}）`;
 }
-const dsoData = DSO.map(d => ({ ...d, v: eqVec(d.ra, d.dec), p: null }));
-const dsoById = Object.fromEntries(dsoData.map(d => [d.id, d]));
+// 拡大すると形が見える天体（deep.js：位置と大きさ、deep-info.js：名前と説明、deep-images.js：写真）
+const deepData = DEEP.map(o => {
+  const info = DEEP_INFO[o.id] || {}, typeInfo = DEEP_TYPE[o.type] || DEEP_TYPE.Other;
+  const v = eqVec(o.ra, o.dec), east = norm(cross([0, 0, 1], v)), north = cross(v, east);
+  return { ...o, v, east, north, info, typeInfo, name: info.ja || o.id, p: null, enu: null, img: null, imgState: 0, drawn: false };
+});
+const deepById = Object.fromEntries(deepData.map(o => [o.id, o]));
+const fmtArc = arcmin => arcmin >= 60 ? `${(arcmin / 60).toFixed(1)}°` : `${Math.round(arcmin)}′`;
+// 月の表面の写真（拡大したときだけ読み込む。少し明るくしておく）
+let moonPhoto = null, moonPhotoState = 0;
+function moonImage() {
+  if (moonPhotoState === 2) return moonPhoto;
+  if (moonPhotoState === 0 && IMG_CREDITS.moon) {
+    moonPhotoState = 1;
+    const im = new Image();
+    im.onload = () => {
+      const S = im.naturalWidth, c = document.createElement('canvas'); c.width = c.height = S;
+      const x = c.getContext('2d'); x.drawImage(im, 0, 0);
+      x.globalCompositeOperation = 'screen'; x.fillStyle = 'rgb(70,68,62)'; x.fillRect(0, 0, S, S);
+      moonPhoto = c; moonPhotoState = 2;
+    };
+    im.onerror = () => { moonPhotoState = 3; };
+    im.src = IMG_CREDITS.moon.src + '?v=' + APP_VERSION;
+  }
+  return null;
+}
+// 写真は使うときに読み込み、四角い縁が目立たないよう、まわりをぼかしておく
+function deepImage(o) {
+  const meta = DEEP_IMAGES[o.id]; if (!meta) return null;
+  if (o.imgState === 2) return o.img;
+  if (o.imgState === 0) {
+    o.imgState = 1;
+    const im = new Image();
+    im.onload = () => {
+      const S = im.naturalWidth, c = document.createElement('canvas'); c.width = c.height = S;
+      const x = c.getContext('2d'); x.drawImage(im, 0, 0);
+      // 写真の空の明るさ（まん中くらいの明るさ）を差し引き、天体だけが浮かぶようにする
+      try {
+        const data = x.getImageData(0, 0, S, S), px = data.data, lum = [];
+        for (let i = 0; i < px.length; i += 4 * 97) lum.push(px[i] * 0.3 + px[i + 1] * 0.59 + px[i + 2] * 0.11);
+        lum.sort((p, q) => p - q);
+        const bg = lum[(lum.length * 0.5) | 0] * 1.15 + 4, gain = 255 / (255 - bg);
+        for (let i = 0; i < px.length; i += 4) { px[i] = (px[i] - bg) * gain; px[i + 1] = (px[i + 1] - bg) * gain; px[i + 2] = (px[i + 2] - bg) * gain; }
+        x.putImageData(data, 0, 0);
+      } catch (e) { }
+      x.globalCompositeOperation = 'destination-in';
+      const g = x.createRadialGradient(S / 2, S / 2, S * 0.28, S / 2, S / 2, S * 0.5);
+      g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      x.fillStyle = g; x.fillRect(0, 0, S, S);
+      o.img = c; o.imgState = 2;
+    };
+    im.onerror = () => { o.imgState = 3; };
+    im.src = meta.file + '?v=' + APP_VERSION;
+  }
+  return null;
+}
 const MW = makeMilkyWay(3600);
 
 // ぼかし用の丸い絵
@@ -406,14 +460,40 @@ function draw(M, jd) {
   }
   ctx.globalAlpha = 1;
 
-  // 星雲・星団・銀河
-  for (const d of dsoData) {
-    const p = proj(mulMV(M, d.v)); d.p = p; if (!onScreen(p, 60)) continue;
-    const R = Math.max(5, d.size / 2 * D2R * pxPerRad);
-    const g = ctx.createRadialGradient(p[0], p[1], 0, p[0], p[1], R * 1.4);
-    g.addColorStop(0, `rgba(${d.col},.42)`); g.addColorStop(1, `rgba(${d.col},0)`);
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p[0], p[1], R * 1.4, 0, 7); ctx.fill();
-    picks.push({ kind: 'dso', id: d.id, x: p[0], y: p[1], r: Math.max(R, 12), pri: 2 });
+  // 星雲・星団・銀河：小さく見えるうちは楕円の印、拡大して大きく見えると写真で形を見せる
+  for (const o of deepData) {
+    o.drawn = false;
+    const v = mulMV(M, o.v), p = proj(v); o.p = p; o.enu = v;
+    if (!p) continue;
+    const sizePx = o.maj / 60 * D2R * pxPerRad;                 // 長径が画面で何ピクセルか
+    if (!onScreen(p, sizePx + 40)) continue;
+    if (sizePx <= 12 && (o.mag ?? 9) > view.lim + 1.5) continue;   // 小さくて暗いものは出さない
+    // 天体の場所での「北」と「東」の画面上の向き（1ラジアンあたりのピクセル）
+    const eps = 0.002;
+    const pn = proj(mulMV(M, [o.v[0] + o.north[0] * eps, o.v[1] + o.north[1] * eps, o.v[2] + o.north[2] * eps]));
+    const pe = proj(mulMV(M, [o.v[0] + o.east[0] * eps, o.v[1] + o.east[1] * eps, o.v[2] + o.east[2] * eps]));
+    if (!pn || !pe) continue;
+    const ns = [(pn[0] - p[0]) / eps, (pn[1] - p[1]) / eps], es = [(pe[0] - p[0]) / eps, (pe[1] - p[1]) / eps];
+    const fade = clamp((sizePx - 12) / 36, 0, 1), meta = DEEP_IMAGES[o.id];
+    if (fade > 0 && meta) {
+      const im = deepImage(o);
+      if (im) {
+        // 写真は北が上・東が左。画面の北・東の向きに合わせて回し、空での大きさに合わせて拡大する
+        const S = im.width, k = meta.fov * D2R / S;
+        const a = -es[0] * k, b = -es[1] * k, c = -ns[0] * k, d = -ns[1] * k;
+        ctx.save(); ctx.globalAlpha = fade * (st.camera ? 0.8 : 0.95); ctx.globalCompositeOperation = 'screen';
+        ctx.transform(a, b, c, d, p[0] - (a + c) * S / 2, p[1] - (b + d) * S / 2);
+        ctx.drawImage(im, 0, 0); ctx.restore();
+      }
+    }
+    if (fade < 1) {
+      const majR = Math.max(3, sizePx / 2), minR = Math.max(2.5, majR * (o.min / o.maj)), pa = (o.pa || 0) * D2R;
+      const dx = ns[0] * Math.cos(pa) + es[0] * Math.sin(pa), dy = ns[1] * Math.cos(pa) + es[1] * Math.sin(pa);
+      ctx.globalAlpha = 1 - fade; ctx.strokeStyle = 'rgba(200,210,255,.55)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.ellipse(p[0], p[1], majR, minR, Math.atan2(dy, dx), 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
+    }
+    o.drawn = true;
+    picks.push({ kind: 'deep', id: o.id, x: p[0], y: p[1], r: Math.max(sizePx / 2, 12), pri: 2 });
   }
 
   // 星（HYG の星。拡大するほど暗い星まで出す）
@@ -472,7 +552,7 @@ function draw(M, jd) {
     ctx.font = `11px ${FONT}`; ctx.fillStyle = '#ffe7ad';
     for (const s of starData) if (s.name && onScreen(s.p)) ctx.fillText(s.name, s.p[0] + 8, s.p[1] + 4);
     ctx.fillStyle = 'rgba(220,225,255,.85)';
-    for (const d of dsoData) if (onScreen(d.p)) ctx.fillText(d.name, d.p[0] + 10, d.p[1] + 4);
+    for (const o of deepData) if (o.drawn && onScreen(o.p)) ctx.fillText(o.name, o.p[0] + 10, o.p[1] + 4);
   }
   // 星座の名前
   if (st.showCons) {
@@ -511,12 +591,42 @@ function draw(M, jd) {
     const toward = proj(norm(lerp3(moonEnu, sunEnu, 0.03)));
     const ang = toward ? Math.atan2(toward[1] - y, toward[0] - x) : 0;
     const k = 1 - 2 * moonInfo.illum;
-    ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
-    ctx.fillStyle = 'rgba(60,66,90,.9)'; ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fill();
-    ctx.fillStyle = '#f4efd8'; ctx.beginPath(); ctx.arc(0, 0, r, -Math.PI / 2, Math.PI / 2);
-    if (k > 0) ctx.ellipse(0, 0, r * k, r, 0, Math.PI / 2, -Math.PI / 2, true);
-    else ctx.ellipse(0, 0, r * -k, r, 0, Math.PI / 2, Math.PI * 1.5, false);
-    ctx.fill(); ctx.restore();
+    // 光っている部分の形（太陽の側に半円＋明暗の境目の楕円）。回転は「太陽の方向が右」
+    const litPath = () => {
+      ctx.arc(0, 0, r, -Math.PI / 2, Math.PI / 2);
+      if (k > 0) ctx.ellipse(0, 0, r * k, r, 0, Math.PI / 2, -Math.PI / 2, true);
+      else ctx.ellipse(0, 0, r * -k, r, 0, Math.PI / 2, Math.PI * 1.5, false);
+    };
+    const photo = r >= 14 ? moonImage() : null;   // 拡大して大きく見えるときは月の写真
+    const fade = photo ? clamp((r - 14) / 10, 0, 1) : 0;
+    if (fade > 0) {
+      // 写真は北が上・東が左（地球から見た月）。月の北極はほぼ黄道の北を向くので、黄道の北に合わせて回す
+      const mv = moon.vec, ep = 23.439 * D2R, eclPole = [0, -Math.sin(ep), Math.cos(ep)];
+      const east = norm(cross(eclPole, mv)), north = cross(mv, east), eps = 0.002;
+      const pn = proj(mulMV(M, [mv[0] + north[0] * eps, mv[1] + north[1] * eps, mv[2] + north[2] * eps]));
+      const pe = proj(mulMV(M, [mv[0] + east[0] * eps, mv[1] + east[1] * eps, mv[2] + east[2] * eps]));
+      if (pn && pe) {
+        const nl = Math.hypot(pn[0] - x, pn[1] - y) || 1, el = Math.hypot(pe[0] - x, pe[1] - y) || 1;
+        const nu = [(pn[0] - x) / nl, (pn[1] - y) / nl], eu = [(pe[0] - x) / el, (pe[1] - y) / el];
+        const S = photo.width, s = r / (0.485 * S);   // 写真の月の半径は幅の約48.5%
+        ctx.save(); ctx.globalAlpha = fade;
+        ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.clip();
+        const a = -eu[0] * s, b = -eu[1] * s, c = -nu[0] * s, d = -nu[1] * s;
+        ctx.transform(a, b, c, d, x - (a + c) * S / 2, y - (b + d) * S / 2);
+        ctx.drawImage(photo, 0, 0);
+        ctx.restore();
+        // 影の部分を暗くする（いまの満ち欠けどおり）
+        ctx.save(); ctx.globalAlpha = fade; ctx.translate(x, y); ctx.rotate(ang);
+        ctx.fillStyle = 'rgba(6,8,22,.9)'; ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); litPath(); ctx.fill('evenodd');
+        ctx.restore();
+      }
+    }
+    if (fade < 1) {
+      ctx.save(); ctx.globalAlpha = 1 - fade; ctx.translate(x, y); ctx.rotate(ang);
+      ctx.fillStyle = 'rgba(60,66,90,.9)'; ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fill();
+      ctx.fillStyle = '#f4efd8'; ctx.beginPath(); litPath(); ctx.fill();
+      ctx.restore();
+    }
     ctx.font = `bold 12px ${FONT}`; ctx.fillStyle = '#f4efd8'; ctx.fillText('月', x + r + 6, y + 4);
     picks.push({ kind: 'moon', id: 'moon', x, y, r: r + 8, pri: 3 });
   }
@@ -595,7 +705,7 @@ function drawGround() {
 function selectedPoint() {
   const s = st.selected; if (!s) return null;
   if (s.kind === 'star') return starById[s.id].p;
-  if (s.kind === 'dso') return dsoById[s.id].p;
+  if (s.kind === 'deep') return deepById[s.id].p;
   if (s.kind === 'sun') return sunP;
   if (s.kind === 'moon') return moonP;
   if (s.kind === 'planet') return planetById[s.id].p;
@@ -739,13 +849,21 @@ function figMoon(box) {
   x.fill(); x.restore();
   x.font = `11px ${FONT}`; x.fillStyle = '#ffe7ad'; x.fillText(`いまの月（月齢 ${mi.age.toFixed(1)}）`, 8, 16);
 }
-const IMG_KEY = { voyager1: 'voyager', voyager2: 'voyager', pioneer10: 'pioneer', pioneer11: 'pioneer', lmc: 'magellan', smc: 'magellan' };
+const IMG_KEY = { voyager1: 'voyager', voyager2: 'voyager', pioneer10: 'pioneer', pioneer11: 'pioneer', M31: 'm31', M42: 'm42', M45: 'm45', LMC: 'magellan', SMC: 'magellan' };
 function figPhoto(box, key, contain) {
   const c = IMG_CREDITS[IMG_KEY[key] || key]; if (!c) return;
   const img = document.createElement('img'); img.src = c.src; img.alt = ''; img.loading = 'lazy'; if (contain) img.className = 'contain';
   img.onerror = () => { box.textContent = ''; };
   const cred = document.createElement('div'); cred.className = 'cred';
   cred.textContent = `写真: ${c.author || '不明'} ／ ${c.license}（Wikimedia Commons）`;
+  box.append(img, cred);
+}
+function figDeep(box, o) {
+  const meta = DEEP_IMAGES[o.id]; if (!meta) return;
+  const img = document.createElement('img'); img.src = meta.file + '?v=' + APP_VERSION; img.alt = ''; img.className = 'contain';
+  img.onerror = () => { box.textContent = ''; };
+  const cred = document.createElement('div'); cred.className = 'cred';
+  cred.textContent = `写真: ${DEEP_IMG_CREDIT[meta.survey]}（写真の幅 約${fmtArc(meta.fov * 60)}・北が上）`;
   box.append(img, cred);
 }
 function setFigure(hit) {
@@ -758,14 +876,15 @@ function setFigure(hit) {
     else if (hit.kind === 'ast') figChart(box, astById[hit.id].lines);
     else if (hit.kind === 'moon') figMoon(box);
     else if (hit.kind === 'probe') figPhoto(box, hit.id, true);
-    else figPhoto(box, hit.id, false);   // 太陽・惑星・星雲など
+    else if (hit.kind === 'deep' && !IMG_CREDITS[IMG_KEY[hit.id]]) figDeep(box, deepById[hit.id]);
+    else figPhoto(box, hit.id, false);   // 太陽・惑星・有名な星雲など
   });
 }
 function seasonText(c) { return c.season === '南の空' ? '日本からは見えにくい南の空の星座' : `見ごろは${c.season}の夜`; }
 
 function showInfo(hit) {
   let kind = '', title = '', meta = '', text = '';
-  if (hit.kind === 'star' && hit.id.startsWith('ple_')) hit = { kind: 'dso', id: 'm45' };
+  if (hit.kind === 'star' && hit.id.startsWith('ple_')) hit = { kind: 'deep', id: 'M45' };
   if (hit.kind === 'star') {
     const s = starById[hit.id], c = consOf[hit.id], f = s.core != null ? starFacts(core, s.core) : null;
     kind = c ? c.name + 'の星' : '恒星';
@@ -798,9 +917,13 @@ function showInfo(hit) {
     kind = '星の並び（星座ではない目印）'; title = a.name;
     meta = `見ごろは${a.season}の夜<br>${where(mulMV(lastM, a.v))}`;
     text = a.desc;
-  } else if (hit.kind === 'dso') {
-    const d = dsoById[hit.id];
-    kind = d.kind; title = d.name; meta = where(mulMV(lastM, d.v)); text = d.desc;
+  } else if (hit.kind === 'deep') {
+    const o = deepById[hit.id];
+    const cat = o.cat && o.cat !== o.id && /^(NGC|IC)/.test(o.cat) ? o.cat.replace(/^(NGC|IC)0*/, '$1 ') : '';
+    kind = `${o.typeInfo.ja}・${CON_JA[o.con] || ''}`;
+    title = o.info.ja ? `${o.info.ja}（${o.id}）` : o.id + (cat ? `（${cat}）` : '');
+    meta = `明るさ ${o.mag != null ? o.mag.toFixed(1) + '等' : '—'}・大きさ 約${fmtArc(o.maj)}<br>${where(o.enu || mulMV(lastM, o.v))}`;
+    text = o.info.dja || o.typeInfo.dja;
   } else if (hit.kind === 'sun') {
     kind = '恒星'; title = '太陽';
     meta = `${where(sunEnu)}<br><span class="warn-sun">本物の太陽は絶対に直接見ないでください。目を傷めます。</span>`;
@@ -943,7 +1066,7 @@ function updateSetInfo() {
 向き：${sensor}\n場所：${fmtLat(st.lat)} ${fmtLon(st.lon)}（${st.locSrc}）\n星のデータ：${core.n.toLocaleString()}個（6.5等まで）＋拡大時 ${deep ? deep.n.toLocaleString() + "個" : "約7万5千個"}（9等まで）`;
 }
 // 写真の出典の一覧（設定の「出典・ライセンス」）
-const PHOTO_NAME = { sun: '太陽', mercury: '水星', venus: '金星', mars: '火星', jupiter: '木星', saturn: '土星', uranus: '天王星', neptune: '海王星', m45: 'すばる', m42: 'オリオン大星雲', m31: 'アンドロメダ銀河', magellan: '大・小マゼラン雲', voyager: 'ボイジャー', pioneer: 'パイオニア', newhorizons: 'ニュー・ホライズンズ', parker: 'パーカー・ソーラー・プローブ', solarorbiter: 'ソーラー・オービター' };
+const PHOTO_NAME = { moon: '月の表面', sun: '太陽', mercury: '水星', venus: '金星', mars: '火星', jupiter: '木星', saturn: '土星', uranus: '天王星', neptune: '海王星', m45: 'すばる', m42: 'オリオン大星雲', m31: 'アンドロメダ銀河', magellan: '大・小マゼラン雲', voyager: 'ボイジャー', pioneer: 'パイオニア', newhorizons: 'ニュー・ホライズンズ', parker: 'パーカー・ソーラー・プローブ', solarorbiter: 'ソーラー・オービター' };
 const LICENSE_URL = { 'CC BY-SA 3.0 igo': 'https://creativecommons.org/licenses/by-sa/3.0/igo/deed.ja' };
 function link(href, text) { const a = document.createElement('a'); a.href = href; a.target = '_blank'; a.rel = 'noopener'; a.textContent = text; return a; }
 for (const [key, c] of Object.entries(IMG_CREDITS)) {
@@ -1013,12 +1136,17 @@ const READING = {
   sun: 'たいよう', moon: 'つき', mercury: 'すいせい', venus: 'きんせい よいのみょうじょう あけのみょうじょう', mars: 'かせい', jupiter: 'もくせい', saturn: 'どせい', uranus: 'てんのうせい', neptune: 'かいおうせい',
   winter_tri: 'ふゆのだいさんかく', summer_tri: 'なつのだいさんかく', spring_tri: 'はるのだいさんかく', autumn_sq: 'あきのしへんけい', winter_dia: 'ふゆのだいやもんど ふゆのだいろっかっけい',
   big_dipper: 'ほくとしちせい', nanto: 'なんとろくせい', spring_curve: 'はるのだいきょくせん',
-  m42: 'おりおんだいせいうん', m31: 'あんどろめだぎんが', lmc: 'だいまぜらんうん', smc: 'しょうまぜらんうん', m45: 'ぷれあですせいだん',
+  M42: 'おりおんだいせいうん', M31: 'あんどろめだぎんが', LMC: 'だいまぜらんうん', SMC: 'しょうまぜらんうん', M45: 'ぷれあですせいだん すばる',
+  M1: 'かにせいうん', M8: 'ひがたせいうん', M11: 'のがもせいだん', M13: 'へるくれすざきゅうじょうせいだん', M16: 'わしせいうん', M17: 'おめがせいうん はくちょうせいうん', M20: 'さんれつせいうん',
+  M24: 'いてざすたーくらうど', M27: 'あれいじょうせいうん', M33: 'さんかくざぎんが', M43: 'どめらんのせいうん', M44: 'ぷれせぺせいだん', M51: 'こもちぎんが', M57: 'かんじょうせいうん',
+  M63: 'ひまわりぎんが', M64: 'くろめぎんが', M76: 'しょうあれいじょうせいうん', M81: 'ぼーでのぎんが', M82: 'はまきぎんが', M83: 'みなみのかいてんはなびぎんが', M87: 'おとめざえー',
+  M97: 'ふくろうせいうん', M101: 'かいてんはなびぎんが', M104: 'そんぶれろぎんが', NGC5139: 'おめがせいだん', NGC104: 'きょしちょうざ47', NGC3372: 'いーたかりーなせいうん',
+  NGC2070: 'たらんちゅらせいうん', NGC5128: 'けんたうるすざえー', NGC253: 'ちょうこくしつざぎんが', NGC4755: 'ほうせきばこせいだん', IC2602: 'みなみのぷれあです',
   umi_a: 'ほっきょくせい', lyr_a: 'おりひめぼし', aql_a: 'ひこぼし', cru: 'みなみじゅうじせい', car_a: 'なんきょくろうじんせい',
 };
 const SEARCH = [];
-function addSearch(kind, id, name, label) {
-  SEARCH.push({ kind, id, name, label, key: normName(name + ' ' + name.replace(/座/g, 'ざ') + ' ' + (READING[id] || '') + ' ' + id) });
+function addSearch(kind, id, name, label, extra = '') {
+  SEARCH.push({ kind, id, name, label, key: normName(name + ' ' + name.replace(/座/g, 'ざ') + ' ' + (READING[id] || '') + ' ' + id + ' ' + extra) });
 }
 addSearch('sun', 'sun', '太陽', '恒星'); addSearch('moon', 'moon', '月', '衛星');
 planetData.forEach(p => addSearch('planet', p.id, p.name, '惑星'));
@@ -1026,7 +1154,7 @@ probeData.forEach(p => addSearch('probe', p.id, p.name, '探査機'));
 ASTERISMS.forEach(a => addSearch('ast', a.id, a.name, '星の並び'));
 CONSTELLATIONS.forEach(c => addSearch('cons', c.id, c.name, '星座'));
 starData.filter(s => s.name).forEach(s => addSearch('star', s.id, s.name, consOf[s.id] ? consOf[s.id].name + 'の星' : '恒星'));
-dsoData.forEach(d => addSearch('dso', d.id, d.name, d.kind));
+deepData.forEach(o => addSearch('deep', o.id, o.name, o.typeInfo.ja, (o.info.en || o.en || '') + ' ' + (o.cat || '')));
 
 function targetVec(t) {
   switch (t.kind) {
@@ -1035,7 +1163,7 @@ function targetVec(t) {
     case 'ast': return mulMV(lastM, astById[t.id].v);
     case 'planet': return planetById[t.id].enu;
     case 'probe': return probeById[t.id].enu;
-    case 'dso': return mulMV(lastM, dsoById[t.id].v);
+    case 'deep': return mulMV(lastM, deepById[t.id].v);
     case 'sun': return sunEnu;
     case 'moon': return moonEnu;
   }

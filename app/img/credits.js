@@ -119,5 +119,12 @@ const IMG_CREDITS = {
   "author": "European Space Agency",
   "license": "CC BY-SA 3.0 igo",
   "page": "https://commons.wikimedia.org/wiki/File:Solar_Orbiter-_journey_around_the_Sun_ESA21809047.jpg"
+ },
+ "moon": {
+  "src": "img/moon.jpg",
+  "title": "Moon nearside LRO.jpg",
+  "author": "NASA/GSFC/Arizona State University",
+  "license": "Public domain",
+  "page": "https://commons.wikimedia.org/wiki/File:Moon_nearside_LRO.jpg"
  }
 };
