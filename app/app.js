@@ -1,7 +1,7 @@
 'use strict';
 const tr = T;   // starFacts など T が別の意味で使われる場所用
 // 版の番号（公開する前に node tools/bump-version.mjs で上げる）
-const APP_VERSION = '2026-11-30.12';
+const APP_VERSION = '2026-11-30.13';
 // 星空ビュー（試作）本体
 const $ = id => document.getElementById(id);
 const cv = $('sky'), ctx = cv.getContext('2d');
@@ -26,6 +26,8 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
 const norm = a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 const lerp3 = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+// ベクトル v を、単位ベクトル k のまわりに ang ラジアン回す
+const rotAxis = (v, k, ang) => { const c = Math.cos(ang), s = Math.sin(ang), kv = cross(k, v), d = dot(k, v) * (1 - c); return [v[0] * c + kv[0] * s + k[0] * d, v[1] * c + kv[1] * s + k[1] * d, v[2] * c + kv[2] * s + k[2] * d]; };
 
 // ---- データの準備 ----
 const starData = STARS.map(s => ({ id: s[0], v: eqVec(s[1], s[2]), mag: s[3], col: bvColor(s[4]), name: s[5], p: null, enu: null }));
@@ -65,7 +67,7 @@ let deep = null, deepLoading = false;
 function ensureDeep() {
   if (deep || deepLoading) return;
   deepLoading = true;
-  fetch('stars-deep.json?v=2026-11-30.12').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
+  fetch('stars-deep.json?v=2026-11-30.13').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
     .catch(() => { deepLoading = false; });
 }
 const view = { lim: 5.5, M: null };
@@ -389,6 +391,7 @@ function smoothFactor(now) {
 }
 
 function updateView() {
+  if (st.paused) return;   // 一時停止中は向きを止める（指でなぞったときだけ動かす）
   if (st.sensor === 'fused' || st.sensor === 'abs' || st.sensor === 'rel') {
     if (!target) return;
     const k = smoothFactor(performance.now());
@@ -736,7 +739,7 @@ function frame() {
   requestAnimationFrame(frame);
   if (!W || !H) return;
   updateView(); setupProj();
-  const now = new Date(Date.now() + st.timeOffset * 60000);
+  const now = st.paused ? st.pauseDate : new Date(Date.now() + st.timeOffset * 60000);   // 一時停止中は時刻も止める
   const jd = julianDay(now);
   const M = eqToEnuMatrix(gmstDeg(jd) + st.lon, st.lat);
   const info = draw(M, jd);
@@ -989,7 +992,7 @@ const canDrag = () => st.sensor === 'none' || st.sensor === 'drag';
 cv.addEventListener('pointerdown', e => {
   cv.setPointerCapture(e.pointerId);
   ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  if (ptrs.size === 1) { tapCand = { x: e.clientX, y: e.clientY, t: performance.now() }; dragStart = { x: e.clientX, y: e.clientY, az: st.drag.az, alt: st.drag.alt }; }
+  if (ptrs.size === 1) { tapCand = { x: e.clientX, y: e.clientY, t: performance.now() }; dragStart = { x: e.clientX, y: e.clientY, az: st.drag.az, alt: st.drag.alt, V0: V }; }
   else if (ptrs.size === 2) { tapCand = null; dragStart = null; const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, fov: st.fov }; }
 });
 cv.addEventListener('pointermove', e => {
@@ -999,7 +1002,14 @@ cv.addEventListener('pointermove', e => {
   else if (dragStart && ptrs.size === 1) {
     const dx = e.clientX - dragStart.x, dy = e.clientY - dragStart.y;
     if (tapCand && Math.hypot(dx, dy) > 8) tapCand = null;
-    if (canDrag() && !tapCand) { const k = curFov() / H; st.drag.az = dragStart.az - dx * k; st.drag.alt = clamp(dragStart.alt + dy * k, -89, 89); }
+    if (canDrag() && !tapCand && !st.paused) { const k = curFov() / H; st.drag.az = dragStart.az - dx * k; st.drag.alt = clamp(dragStart.alt + dy * k, -89, 89); }
+    else if (st.paused && !tapCand && dragStart.V0) {
+      // 一時停止中：指でなぞった分だけ、止めた向きから見回す（左右は真上の軸、上下は画面の横の軸で回す）
+      const k = curFov() / H * D2R, V0 = dragStart.V0, yaw = dx * k, up = [0, 0, 1];
+      let F = rotAxis(V0.F, up, yaw), U = rotAxis(V0.U, up, yaw); const R = cross(F, U);
+      F = rotAxis(F, R, dy * k); U = rotAxis(U, R, dy * k);
+      V = orthoView(F, U);
+    }
   }
 });
 function ptrEnd(e) {
@@ -1007,7 +1017,7 @@ function ptrEnd(e) {
   if (tapCand && ptrs.size === 1 && performance.now() - tapCand.t < 500) onTap(e.clientX, e.clientY);
   ptrs.delete(e.pointerId); tapCand = null;
   if (ptrs.size < 2) pinch = null;
-  if (ptrs.size === 1) { const p = [...ptrs.values()][0]; dragStart = { x: p.x, y: p.y, az: st.drag.az, alt: st.drag.alt }; }
+  if (ptrs.size === 1) { const p = [...ptrs.values()][0]; dragStart = { x: p.x, y: p.y, az: st.drag.az, alt: st.drag.alt, V0: V }; }
   if (ptrs.size === 0) dragStart = null;
 }
 cv.addEventListener('pointerup', ptrEnd);
@@ -1041,8 +1051,37 @@ function showZoom() {
 
 // ---- ボタン ----
 function closePanels() { $('timePanel').classList.add('hide'); $('setPanel').classList.add('hide'); $('searchPanel').classList.add('hide'); $('bTime').classList.remove('on'); $('bSet').classList.remove('on'); $('bSearch').classList.remove('on'); if (document.activeElement === $('searchInput')) $('searchInput').blur(); }
-$('bCons').addEventListener('click', () => { st.showCons = !st.showCons; $('bCons').classList.toggle('on', st.showCons); });
-$('bNames').addEventListener('click', () => { st.showNames = !st.showNames; $('bNames').classList.toggle('on', st.showNames); });
+// 「表示」ボタン：短く押すと星座と星の名前を両方オン・オフ、長押しで上に2つ出して別々に選ぶ
+function updateViewButtons() {
+  $('bCons').classList.toggle('on', st.showCons); $('bNames').classList.toggle('on', st.showNames);
+  $('bView').classList.toggle('on', st.showCons || st.showNames);
+}
+$('bCons').addEventListener('click', () => { st.showCons = !st.showCons; updateViewButtons(); });
+$('bNames').addEventListener('click', () => { st.showNames = !st.showNames; updateViewButtons(); });
+let viewPress = null, viewLong = false;
+$('bView').addEventListener('pointerdown', () => {
+  viewLong = false; clearTimeout(viewPress);
+  viewPress = setTimeout(() => { viewLong = true; closePanels(); $('viewPop').classList.remove('hide'); if (navigator.vibrate) navigator.vibrate(15); }, 450);
+});
+['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => $('bView').addEventListener(ev, () => clearTimeout(viewPress)));
+$('bView').addEventListener('contextmenu', e => e.preventDefault());
+$('bView').addEventListener('click', () => {
+  if (viewLong) { viewLong = false; return; }   // 長押しのあとの「クリック」は無視
+  const on = !(st.showCons || st.showNames); st.showCons = on; st.showNames = on; updateViewButtons();
+  $('viewPop').classList.add('hide');
+});
+document.addEventListener('pointerdown', e => { if (!$('viewWrap').contains(e.target)) $('viewPop').classList.add('hide'); });
+
+// 一時停止：向き・時刻・カメラの映像をその瞬間で止める。止めている間も拡大・縮小、タップ、指でなぞって見回すことはできる
+function setPaused(on) {
+  st.paused = on;
+  if (on) st.pauseDate = new Date(Date.now() + st.timeOffset * 60000);
+  $('bPause').classList.toggle('on', on);
+  $('bPause').querySelector('span').textContent = on ? T('再開', 'Resume') : T('一時停止', 'Pause');
+  $('pausedChip').classList.toggle('hide', !on);
+  const v = $('cam'); if (st.camera) { if (on) v.pause(); else v.play().catch(() => { }); }
+}
+$('bPause').addEventListener('click', () => setPaused(!st.paused));
 $('bTime').addEventListener('click', () => { const open = $('timePanel').classList.contains('hide'); closePanels(); hideSheet(); if (open) { $('timePanel').classList.remove('hide'); $('bTime').classList.add('on'); } });
 $('bSet').addEventListener('click', () => { const open = $('setPanel').classList.contains('hide'); closePanels(); hideSheet(); if (open) { updateSetInfo(); $('setPanel').classList.remove('hide'); $('bSet').classList.add('on'); } });
 $('bCam').addEventListener('click', () => { if (st.camera) stopCamera(); else startCamera(); });
@@ -1088,7 +1127,7 @@ async function startCamera() {
   try {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error(T('このページではカメラを使えません（https で開く必要があります）', 'The camera is not available on this page (https is required)'));
     camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
-    const v = $('cam'); v.srcObject = camStream; await v.play().catch(() => { });
+    const v = $('cam'); v.srcObject = camStream; await v.play().catch(() => { }); if (st.paused) v.pause();
     st.camera = true; document.body.classList.add('camera'); $('bCam').classList.add('on'); showZoom();
     toast(T('カメラの映像に星を重ねています。<br>ずれるときは「設定」で画角と方角を合わせてください', 'Stars are overlaid on the camera view.<br>If they are misaligned, adjust the field of view and heading in Settings'));
   } catch (e) { toast(T('カメラを使えませんでした。', 'Could not use the camera.')); $('toast').append(document.createElement('br'), String(e.message || e.name || '')); }

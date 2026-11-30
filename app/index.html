@@ -12,7 +12,7 @@
 <link rel="icon" href="icons/favicon-32.png?v=2026113001" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=2026113001">
 <meta name="apple-mobile-web-app-title" content="星空ビュー">
-<link rel="stylesheet" href="style.css?v=2026-11-30.12">
+<link rel="stylesheet" href="style.css?v=2026-11-30.13">
 </head>
 <body>
 <video id="cam" playsinline muted autoplay></video>
@@ -82,14 +82,23 @@
 
 <!-- 下：ボタン -->
 <div class="bar">
-  <button class="btn" id="bCons"><i><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 18 L9 9 L15 12 L20 5" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="4" cy="18" r="2"/><circle cx="9" cy="9" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="20" cy="5" r="2"/></svg></i><span>星座</span></button>
-  <button class="btn" id="bNames"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 7h10M10 12h7M10 17h9"/><circle cx="5" cy="7" r="1.4" fill="currentColor"/><circle cx="5" cy="12" r="1.4" fill="currentColor"/><circle cx="5" cy="17" r="1.4" fill="currentColor"/></svg></i><span>星の名前</span></button>
+  <!-- 星座と星の名前：短く押すと両方オン・オフ、長押しで上に2つ出して別々に選ぶ -->
+  <div class="bwrap" id="viewWrap">
+    <div class="pop hide" id="viewPop">
+      <button class="btn" id="bCons"><i><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 18 L9 9 L15 12 L20 5" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="4" cy="18" r="2"/><circle cx="9" cy="9" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="20" cy="5" r="2"/></svg></i><span>星座</span></button>
+      <button class="btn" id="bNames"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 7h10M10 12h7M10 17h9"/><circle cx="5" cy="7" r="1.4" fill="currentColor"/><circle cx="5" cy="12" r="1.4" fill="currentColor"/><circle cx="5" cy="17" r="1.4" fill="currentColor"/></svg></i><span>星の名前</span></button>
+    </div>
+    <button class="btn" id="bView"><i><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 16 L8 8 L13 11 L18 4" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="3" cy="16" r="1.8"/><circle cx="8" cy="8" r="1.8"/><circle cx="13" cy="11" r="1.8"/><circle cx="18" cy="4" r="1.8"/><path d="M10 20h11" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></i><span>表示</span></button>
+  </div>
+  <!-- 一時停止：向き・時刻・カメラの映像をその瞬間で止める -->
+  <button class="btn" id="bPause"><i><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4.2" height="14" rx="1.2"/><rect x="13.8" y="5" width="4.2" height="14" rx="1.2"/></svg></i><span>一時停止</span></button>
   <button class="btn" id="bCam"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 8h4l2-2.5h6L17 8h4v11H3z"/><circle cx="12" cy="13" r="3.6"/></svg></i><span>カメラ</span></button>
   <button class="btn" id="bTime"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2.5"/></svg></i><span>時間</span></button>
   <button class="btn" id="bSet"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="#0c1024"/><circle cx="15" cy="12" r="2" fill="#0c1024"/><circle cx="7" cy="17" r="2" fill="#0c1024"/></svg></i><span>設定</span></button>
 </div>
 
 <div class="toast hide" id="toast"></div>
+<div class="paused-chip hide" id="pausedChip">一時停止中</div>
 <pre class="diag hide" id="diag"></pre>
 
 <!-- 起動時の注意（毎回） -->
@@ -110,15 +119,15 @@
   </div>
 </div>
 
-<script src="sky.js?v=2026-11-30.12"></script>
-<script src="stars.js?v=2026-11-30.12"></script>
-<script src="stars-core.js?v=2026-11-30.12"></script>
-<script src="probes.js?v=2026-11-30.12"></script>
-<script src="deep.js?v=2026-11-30.12"></script>
-<script src="deep-info.js?v=2026-11-30.12"></script>
-<script src="deep-images.js?v=2026-11-30.12"></script>
-<script src="img/credits.js?v=2026-11-30.12"></script>
-<script src="i18n.js?v=2026-11-30.12"></script>
-<script src="app.js?v=2026-11-30.12"></script>
+<script src="sky.js?v=2026-11-30.13"></script>
+<script src="stars.js?v=2026-11-30.13"></script>
+<script src="stars-core.js?v=2026-11-30.13"></script>
+<script src="probes.js?v=2026-11-30.13"></script>
+<script src="deep.js?v=2026-11-30.13"></script>
+<script src="deep-info.js?v=2026-11-30.13"></script>
+<script src="deep-images.js?v=2026-11-30.13"></script>
+<script src="img/credits.js?v=2026-11-30.13"></script>
+<script src="i18n.js?v=2026-11-30.13"></script>
+<script src="app.js?v=2026-11-30.13"></script>
 </body>
 </html>

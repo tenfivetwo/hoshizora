@@ -230,7 +230,8 @@ function applyStaticEnglish() {
   document.querySelectorAll('.warn li span').forEach((el, i) => { if (li[i]) el.innerHTML = li[i]; });
   q('#goText').textContent = 'Please read carefully…';
   q('.warn .note').innerHTML = 'Uses your location and the phone\'s orientation (motion sensors).<br>The camera is used only when you tap “Camera”.';
-  const btn = { bCons: 'Constellations', bNames: 'Star names', bCam: 'Camera', bTime: 'Time', bSet: 'Settings' };
+  const btn = { bView: 'Display', bPause: 'Pause', bCons: 'Constellations', bNames: 'Star names', bCam: 'Camera', bTime: 'Time', bSet: 'Settings' };
+  q('#pausedChip').textContent = 'Paused';
   for (const [id, t] of Object.entries(btn)) { const s = q(`#${id} span`); if (s) s.textContent = t; }
   q('#bSearch').setAttribute('aria-label', 'Search the sky');
   q('#seekClose').setAttribute('aria-label', 'Stop searching');
