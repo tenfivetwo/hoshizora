@@ -23,7 +23,7 @@ const list = [];
 let n = 0;
 for (const o of ctx.D) {
   const fovDeg = +(Math.max(o.maj * 1.5, 10) / 60).toFixed(4);   // 天体の長径の1.5倍（最小10分角）
-  const size = fovDeg >= 1 ? 384 : 320;
+  const size = fovDeg >= 2 ? 512 : fovDeg >= 1 ? 384 : 320;   // 2°をこえる大きな天体は写真も大きめに
   // Pan-STARRS は明るく広がった星雲を消してしまう（白飛びや背景の引き過ぎ）ので、星雲と大きな天体（25分角以上）は DSS2 にする
   const s = o.dec < -29.5 || o.maj >= 25 || ['HII', 'Neb', 'Cl+N', 'RfN'].includes(o.type) ? 'dss' : 'ps1';
   const file = `${o.id}.jpg`;

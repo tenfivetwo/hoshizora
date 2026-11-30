@@ -1,7 +1,7 @@
 'use strict';
 const tr = T;   // starFacts など T が別の意味で使われる場所用
 // 版の番号（公開する前に node tools/bump-version.mjs で上げる）
-const APP_VERSION = '2026-11-30.18';
+const APP_VERSION = '2026-12-01.1';
 // 星空ビュー（試作）本体
 const $ = id => document.getElementById(id);
 const cv = $('sky'), ctx = cv.getContext('2d');
@@ -67,7 +67,7 @@ let deep = null, deepLoading = false;
 function ensureDeep() {
   if (deep || deepLoading) return;
   deepLoading = true;
-  fetch('stars-deep.json?v=2026-11-30.18').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
+  fetch('stars-deep.json?v=2026-12-01.1').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
     .catch(() => { deepLoading = false; });
 }
 const view = { lim: 5.5, M: null };
@@ -124,10 +124,15 @@ function distText(au) {
   return T(`地球から ${au.toFixed(au < 10 ? 2 : 1)} au（${kmT}・${lt}）`, `${au.toFixed(au < 10 ? 2 : 1)} au from Earth (${kmT}, ${lt})`);
 }
 // 拡大すると形が見える天体（deep.js：位置と大きさ、deep-info.js：名前と説明、deep-images.js：写真）
+// 呼び名：メシエ番号があればそれ、なければ NGC・IC などのカタログ名（「NGC 7000」のように空ける）。コールドウェル番号は C20 のように添える
+const catLabel = s => s ? s.replace(/^(NGC|IC)0*(\d)/, '$1 $2').replace(/\/0*/, '/') : '';
 const deepData = DEEP.map(o => {
   const info = DEEP_INFO[o.id] || {}, typeInfo = DEEP_TYPE[o.type] || DEEP_TYPE.Other;
   const v = eqVec(o.ra, o.dec), east = norm(cross([0, 0, 1], v)), north = cross(v, east);
-  return { ...o, v, east, north, info, typeInfo, name: LANG === 'en' ? (info.en || o.en || o.id) : (info.ja || o.id), p: null, enu: null, img: null, imgState: 0, drawn: false };
+  const isM = /^M\d/.test(o.id), cat = catLabel(o.cat), main = isM ? o.id : (cat || o.id);
+  const cw = o.cw ? 'C' + o.cw.join('/') : '';
+  const ids = [main, isM && /^(NGC|IC)/.test(o.cat || '') ? cat : '', cw !== main ? cw : ''].filter(Boolean);
+  return { ...o, v, east, north, info, typeInfo, main, ids, name: LANG === 'en' ? (info.en || o.en || main) : (info.ja || main), p: null, enu: null, img: null, imgState: 0, drawn: false };
 });
 const deepById = Object.fromEntries(deepData.map(o => [o.id, o]));
 const fmtArc = arcmin => arcmin >= 60 ? `${(arcmin / 60).toFixed(1)}°` : `${Math.round(arcmin)}′`;
@@ -958,9 +963,11 @@ function showInfo(hit) {
     text = a.desc;
   } else if (hit.kind === 'deep') {
     const o = deepById[hit.id];
-    const cat = o.cat && o.cat !== o.id && /^(NGC|IC)/.test(o.cat) ? o.cat.replace(/^(NGC|IC)0*/, '$1 ') : '';
     kind = `${T(o.typeInfo.ja, o.typeInfo.en)}${T('・', ' in ')}${conName(o.con)}`;
-    title = LANG === 'en' ? ((o.info.en || o.en) ? `${o.info.en || o.en} (${o.id})` : o.id + (cat ? ` (${cat})` : '')) : o.info.ja ? `${o.info.ja}（${o.id}）` : o.id + (cat ? `（${cat}）` : '');
+    // 名前があれば「名前（M1）」、なければ「M2（NGC 7089）」「NGC 5005（C29）」
+    const nm = LANG === 'en' ? (o.info.en || o.en) : o.info.ja;
+    const rest = nm ? (/^M\d/.test(o.id) ? [o.id] : o.ids) : o.ids.slice(1);
+    title = (nm || o.main) + (rest.length ? T(`（${rest.join('・')}）`, ` (${rest.join(', ')})`) : '');
     meta = `${T('明るさ', 'Magnitude')} ${o.mag != null ? o.mag.toFixed(1) + T('等', '') : '—'}${T('・大きさ 約', ' · size about ')}${fmtArc(o.maj)}<br>${where(o.enu || mulMV(lastM, o.v))}`;
     text = T(o.info.dja || o.typeInfo.dja, o.info.den || o.typeInfo.den);
   } else if (hit.kind === 'sun') {
@@ -1276,12 +1283,12 @@ const READING = {
   umi_a: 'ほっきょくせい', lyr_a: 'おりひめぼし', aql_a: 'ひこぼし', cru: 'みなみじゅうじせい', car_a: 'なんきょくろうじんせい',
 };
 const SEARCH = [];
-function addSearch(kind, id, name, label, extra = '') {
+function addSearch(kind, id, name, label, extra = '', exact = []) {
   const wk = kind + ':' + id, w = WAMEI[WAMEI_ALIAS[wk] || wk];
   if (w) extra += ' ' + w.name + ' ' + w.yomi + ' ' + w.en;
   if (WAMEI_EXTRA[wk]) extra += ' ' + WAMEI_EXTRA[wk];
   extra += ' ' + (NAME_JA[kind + ':' + id] || '') + ' ' + (kind === 'deep' && deepById[id].info.ja ? deepById[id].info.ja : '');
-  SEARCH.push({ kind, id, name, label, key: normName(name + ' ' + name.replace(/座/g, 'ざ') + ' ' + (READING[id] || '') + ' ' + id + ' ' + extra) });
+  SEARCH.push({ kind, id, name, label, key: normName(name + ' ' + name.replace(/座/g, 'ざ') + ' ' + (READING[id] || '') + ' ' + id + ' ' + extra), exact: new Set([id, name, ...exact].map(normName)) });
 }
 addSearch('sun', 'sun', T('太陽', 'Sun'), T('恒星', 'Star'), 'sun 太陽 たいよう'); addSearch('moon', 'moon', T('月', 'Moon'), T('衛星', 'Satellite'), 'moon 月 つき');
 planetData.forEach(p => addSearch('planet', p.id, p.name, T('惑星', 'Planet'), (PLANET_EN[p.id] || [''])[0]));
@@ -1289,7 +1296,12 @@ probeData.forEach(p => addSearch('probe', p.id, p.name, T('探査機', 'Spacecra
 ASTERISMS.forEach(a => addSearch('ast', a.id, a.name, T('星の並び', 'Asterism'), (AST_EN[a.id] || [''])[0]));
 CONSTELLATIONS.forEach(c => addSearch('cons', c.id, c.name, T('星座', 'Constellation'), (CONS_EN[c.id] || [''])[0]));
 starData.filter(s => s.name).forEach(s => addSearch('star', s.id, s.name, consOf[s.id] ? T(consOf[s.id].name + 'の星', 'Star in ' + consOf[s.id].name) : T('恒星', 'Star'), STAR_NAME_EN[s.id] || ''));
-deepData.forEach(o => addSearch('deep', o.id, o.name, T(o.typeInfo.ja, o.typeInfo.en), (o.info.en || o.en || '') + ' ' + (o.cat || '')));
+deepData.forEach(o => {
+  // 2つをまとめた天体（NGC869/884 など）は、2つめの番号（NGC 884）でも探せるようにする
+  const pair = o.cat && o.cat.includes('/') ? o.cat.split('/').slice(1).map(n => o.cat.match(/^[A-Z]+/)[0] + n) : [];
+  const nums = [...o.ids, ...pair, ...(o.cw || []).map(n => 'C' + n)];
+  addSearch('deep', o.id, o.name, T(o.typeInfo.ja, o.typeInfo.en), [o.info.en || o.en || '', o.info.ja || '', o.id, o.cat || '', ...nums, ...(o.cw || []).map(n => 'Caldwell ' + n)].join(' '), nums);
+});
 
 function targetVec(t) {
   switch (t.kind) {
@@ -1313,7 +1325,9 @@ function renderSearch() {
   const q = normName($('searchInput').value);
   const box = $('searchRes'); box.textContent = '';
   let list = q ? SEARCH.filter(s => s.key.includes(q)) : SEARCH.filter(s => ['planet', 'moon', 'ast', 'probe'].includes(s.kind) || ['ori', 'sco', 'cyg'].includes(s.id));
-  if (q) list.sort((a, b) => (normName(a.name).startsWith(q) ? 0 : 1) - (normName(b.name).startsWith(q) ? 0 : 1));
+  // 番号（C20・NGC 7000 など）や名前がぴったり合うもの → 名前の始まりが合うもの → そのほか の順
+  const rank = s => s.exact.has(q) ? 0 : normName(s.name).startsWith(q) ? 1 : 2;
+  if (q) list.sort((a, b) => rank(a) - rank(b));
   list = list.slice(0, 40);
   if (!list.length) { const d = document.createElement('div'); d.className = 'none'; d.textContent = T('見つかりませんでした', 'Nothing found'); box.append(d); return; }
   for (const s of list) {
