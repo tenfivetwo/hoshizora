@@ -1,4 +1,6 @@
 'use strict';
+// 版の番号（公開する前に node tools/bump-version.mjs で上げる）
+const APP_VERSION = '2026-11-30.7';
 // 星空ビュー（試作）本体
 const $ = id => document.getElementById(id);
 const cv = $('sky'), ctx = cv.getContext('2d');
@@ -62,7 +64,7 @@ let deep = null, deepLoading = false;
 function ensureDeep() {
   if (deep || deepLoading) return;
   deepLoading = true;
-  fetch('stars-deep.json').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
+  fetch('stars-deep.json?v=2026-11-30.7').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
     .catch(() => { deepLoading = false; });
 }
 const view = { lim: 5.5, M: null };
@@ -875,7 +877,8 @@ $('setOffset').addEventListener('input', e => { st.headingOffset = +e.target.val
 $('setCamFov').addEventListener('input', e => { st.camFov = +e.target.value; $('camFovVal').textContent = st.camFov + '°'; });
 function updateSetInfo() {
   const sensor = { fused: (qs.on ? '回転で受け取る・' : '角度で受け取る・') + 'ジャイロ＋方位の補正（北のずれ ' + (sens.yaw == null ? '—' : Math.round(sens.yaw * R2D) + '°') + '）', abs: '方位センサーのみ', rel: '北が分からないモード（補正で合わせてください）', drag: 'センサーなし（ドラッグで見回す）', none: '確認中' }[st.sensor] + (sens.ios ? '・iPhone' : '');
-  $('setInfo').textContent = `向き：${sensor}\n場所：${fmtLat(st.lat)} ${fmtLon(st.lon)}（${st.locSrc}）\n星のデータ：${core.n.toLocaleString()}個（6.5等まで）＋拡大時 ${deep ? deep.n.toLocaleString() + "個" : "約7万5千個"}（9等まで）`;
+  $('setInfo').textContent = `版：${APP_VERSION}
+向き：${sensor}\n場所：${fmtLat(st.lat)} ${fmtLon(st.lon)}（${st.locSrc}）\n星のデータ：${core.n.toLocaleString()}個（6.5等まで）＋拡大時 ${deep ? deep.n.toLocaleString() + "個" : "約7万5千個"}（9等まで）`;
 }
 // 写真の出典の一覧（設定の「出典・ライセンス」）
 const PHOTO_NAME = { sun: '太陽', mercury: '水星', venus: '金星', mars: '火星', jupiter: '木星', saturn: '土星', uranus: '天王星', neptune: '海王星', m45: 'すばる', m42: 'オリオン大星雲', m31: 'アンドロメダ銀河', magellan: '大・小マゼラン雲', voyager: 'ボイジャー', pioneer: 'パイオニア', newhorizons: 'ニュー・ホライズンズ', parker: 'パーカー・ソーラー・プローブ', solarorbiter: 'ソーラー・オービター' };
@@ -1082,6 +1085,7 @@ function updateDiag() {
   const f = n => n == null ? '—' : (Math.round(((n % 360) + 360) % 360 * 10) / 10).toFixed(1) + '°';
   const how = qs.on ? '回転（クォータニオン）' : '角度（alpha/beta/gamma）';
   $('diag').textContent = [
+    `版：${APP_VERSION}`,
     `受け取り方：${how}`,
     `回転の方式：${qs.error ? '使えない（' + qs.error + '）' : qs.decided || (qs.conv ? '' : '確認中')}`,
     `受信数：回転 ${qs.count}／角度 ${sens.eulerCount || 0}`,
