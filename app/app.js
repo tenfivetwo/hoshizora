@@ -1,6 +1,6 @@
 'use strict';
 // 版の番号（公開する前に node tools/bump-version.mjs で上げる）
-const APP_VERSION = '2026-11-30.7';
+const APP_VERSION = '2026-11-30.8';
 // 星空ビュー（試作）本体
 const $ = id => document.getElementById(id);
 const cv = $('sky'), ctx = cv.getContext('2d');
@@ -64,7 +64,7 @@ let deep = null, deepLoading = false;
 function ensureDeep() {
   if (deep || deepLoading) return;
   deepLoading = true;
-  fetch('stars-deep.json?v=2026-11-30.7').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
+  fetch('stars-deep.json?v=2026-11-30.8').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
     .catch(() => { deepLoading = false; });
 }
 const view = { lim: 5.5, M: null };
@@ -214,10 +214,27 @@ function onOrient(e, isAbs) {
   sens.eulerCount = (sens.eulerCount || 0) + 1;
   const useEuler = !(qs.on && now - qs.lastT < 500);   // クォータニオンが届いている間は使わない
   if (typeof e.webkitCompassHeading === 'number' && !isNaN(e.webkitCompassHeading)) {
-    sens.ios = true;   // iPhone：1つの値に、ジャイロの向き（alpha）と方位（webkitCompassHeading）の両方が入っている
-    if (e.alpha != null) { sens.rel = viewFromEuler(e.alpha, e.beta, e.gamma); sens.relT = now; }
-    sens.abs = viewFromEuler(360 - e.webkitCompassHeading, e.beta, e.gamma); sens.absT = now;
-    fuse(now, true);
+    // iPhone：1つの値に、ジャイロの向き（alpha は起動時の向きが基準）と方位（webkitCompassHeading）の両方が入っている
+    sens.ios = true;
+    if (e.alpha == null) return;
+    sens.rel = viewFromEuler(e.alpha, e.beta, e.gamma); sens.relT = now;
+    // iPhone の方位は「スマホの上端が向いている方位」。スマホを立てる（地平線を見る）と上端が真上を向き、方位が定まらず大きく揺れる。
+    // そこで、スマホが水平に近い（上端の傾きが約48°以内）ときだけ北を合わせ、立てている間はジャイロだけで向きを保つ
+    const acc = e.webkitCompassAccuracy;
+    sens.iosHeading = e.webkitCompassHeading; sens.iosAcc = acc;
+    sens.iosUsable = Math.abs(Math.sin(e.beta * D2R)) < 0.75 && (acc == null || (acc >= 0 && acc <= 30));
+    if (sens.iosUsable) {
+      const a = e.alpha * D2R, cb = Math.cos(e.beta * D2R);
+      const topAz = Math.atan2(-cb * Math.sin(a), Math.cos(a) * cb);   // スマホの上端の向き（ジャイロ側）
+      const d = wrapPi(e.webkitCompassHeading * D2R - topAz);
+      if (sens.yaw == null) { sens.yaw = d; sens.yaw0 = now; }
+      else {
+        const dt = Math.min(0.2, (now - (sens.yawT || now)) / 1000), tau = now - sens.yaw0 < 3000 ? 1 : 20;
+        sens.yaw = wrapPi(sens.yaw + wrapPi(d - sens.yaw) * (1 - Math.exp(-dt / tau)));
+      }
+      sens.yawT = now;
+    }
+    fuse(now, false);   // 北のずれは上で合わせたので、ここでは合わせない
   } else if (isAbs || e.absolute === true) {
     if (e.alpha == null) return;
     const v = viewFromEuler(e.alpha, e.beta, e.gamma);
@@ -937,6 +954,7 @@ $('go').addEventListener('click', async () => {
   addEventListener('deviceorientation', e => onOrient(e, false));
   setTimeout(() => {
     if (st.sensor === 'none') { st.sensor = 'drag'; toast('向きのセンサーが見つかりません。<br>指やマウスでドラッグすると見回せます'); }
+    else if (st.sensor === 'rel' && sens.ios) toast('北の向きを合わせるため、<br>いったんスマホを水平に近づけてください');
     else if (st.sensor === 'rel') toast('北の向きが分からないため、方角がずれることがあります。<br>「設定」の方角の補正で合わせられます');
   }, 1800);
   getLocation();
@@ -1080,7 +1098,7 @@ function spread(list) {   // 角度の広がり（最大−最小、360°の折�
   return Math.max(...ds) - Math.min(...ds);
 }
 function updateDiag() {
-  const view = azDeg(V.F), rel = sens.rel ? refAz(sens.rel) * R2D : null, abs = sens.abs ? refAz(sens.abs) * R2D : null;
+  const view = azDeg(V.F), rel = sens.rel ? refAz(sens.rel) * R2D : null, abs = sens.ios ? sens.iosHeading : sens.abs ? refAz(sens.abs) * R2D : null;
   diagHist.push({ view, abs }); if (diagHist.length > 8) diagHist.shift();
   const f = n => n == null ? '—' : (Math.round(((n % 360) + 360) % 360 * 10) / 10).toFixed(1) + '°';
   const how = qs.on ? '回転（クォータニオン）' : '角度（alpha/beta/gamma）';
@@ -1089,6 +1107,7 @@ function updateDiag() {
     `受け取り方：${how}`,
     `回転の方式：${qs.error ? '使えない（' + qs.error + '）' : qs.decided || (qs.conv ? '' : '確認中')}`,
     `受信数：回転 ${qs.count}／角度 ${sens.eulerCount || 0}`,
+    ...(sens.ios ? [`iPhoneの方位：${sens.iosHeading == null ? "—" : sens.iosHeading.toFixed(1) + "°"}（精度 ${sens.iosAcc == null ? "—" : sens.iosAcc + "°"}）`, `北合わせ：${sens.iosUsable ? "使用中（水平に近い）" : "止めている（スマホを立てているため）"}`] : []),
     `画面の向き：${f(view)}（高さ ${Math.round(Math.asin(clamp(V.F[2], -1, 1)) * R2D)}°）`,
     `ジャイロ側：${f(rel)}  方位センサー側：${f(abs)}`,
     `北のずれ補正：${sens.yaw == null ? '—' : (sens.yaw * R2D).toFixed(1) + '°'}`,
