@@ -71,3 +71,22 @@ body.camera #cam{display:block}
 .warn .go:disabled i{animation:fill 2s linear forwards}
 @keyframes fill{to{width:100%}}
 .warn .note{text-align:center;font-size:11px;opacity:.65;margin:10px 0 0;line-height:1.6}
+
+/* 横向き（高さが低い画面）：お知らせは左上に小さく、場所と時刻は右上、説明は右側にまとめる */
+@media (orientation: landscape) and (max-height: 560px) {
+  .hud{top:calc(env(safe-area-inset-top) + 6px)}
+  #compass{width:min(44vw,320px);height:24px}
+  .dir{margin-top:2px;font-size:12px}
+  .dir b{font-size:15px}
+  .badge{left:calc(env(safe-area-inset-left) + 10px);right:auto;top:calc(env(safe-area-inset-top) + 8px);bottom:auto;width:min(26vw,230px);margin:0;padding:6px 10px;font-size:10.5px;line-height:1.4;border-radius:10px}
+  .where{left:auto;right:calc(env(safe-area-inset-right) + 10px);top:calc(env(safe-area-inset-top) + 10px);bottom:auto;width:min(26vw,230px);text-align:right;font-size:10px;line-height:1.4}
+  .bar{height:58px;bottom:calc(env(safe-area-inset-bottom) + 8px);max-width:420px;border-radius:20px}
+  .btn{gap:2px;font-size:9.5px}
+  .btn i{width:34px;height:34px}
+  .btn svg{width:19px;height:19px}
+  .zoom{right:calc(env(safe-area-inset-right) + 10px)}
+  .zoom .rail{height:90px}
+  .sheet,.panel{left:auto;right:calc(env(safe-area-inset-right) + 10px);bottom:calc(env(safe-area-inset-bottom) + 74px);max-height:calc(100vh - 130px);width:min(46vw,400px);margin:0;overflow:auto;padding:10px 14px}
+  .sheet p{max-height:none}
+  .toast{top:calc(env(safe-area-inset-top) + 58px)}
+}

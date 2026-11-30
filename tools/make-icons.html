@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>アイコンを作る（星空ビュー）</title>
+<style>
+  body{font-family:"Yu Gothic UI",sans-serif;background:#e6e8ee;margin:24px}
+  .row{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-end}
+  figure{margin:0;text-align:center;font-size:12px}
+  canvas{display:block;box-shadow:0 4px 12px rgba(0,0,0,.2)}
+  .round canvas{border-radius:22%}
+  .circle canvas{border-radius:50%}
+  #log{white-space:pre;font-size:12px;margin-top:16px}
+</style>
+</head>
+<body>
+<h1 style="font-size:18px">星空ビューのアイコン</h1>
+<p style="font-size:13px">app/icon.svg を描いて、PNG を app/icons に保存します（確認用サーバーで開いたときだけ保存できます）。</p>
+<div class="row" id="row"></div>
+<div id="log"></div>
+<script>
+// name, 大きさ, 余白（maskable は端が丸く切られるが、星と星座は真ん中の安全な範囲に入っているので余白なし）
+const outs = [
+  ['icon-512.png', 512, 0], ['icon-192.png', 192, 0],
+  ['icon-512-maskable.png', 512, 0], ['apple-touch-icon.png', 180, 0],
+  ['favicon-32.png', 32, 0],
+];
+const log = t => document.getElementById('log').textContent += t + '\n';
+(async () => {
+  const svg = await (await fetch('/icon.svg', { cache: 'no-store' })).text();
+  const img = new Image();
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  await img.decode();
+  for (const [name, size, pad] of outs) {
+    const c = document.createElement('canvas'); c.width = c.height = size;
+    const x = c.getContext('2d');
+    x.fillStyle = '#0b1440'; x.fillRect(0, 0, size, size);
+    const m = size * pad; x.drawImage(img, m, m, size - 2 * m, size - 2 * m);
+    const fig = document.createElement('figure'); fig.className = name.includes('maskable') ? 'circle' : 'round';
+    const show = Math.min(size, 160); c.style.width = c.style.height = show + 'px';
+    fig.append(c, Object.assign(document.createElement('figcaption'), { textContent: name }));
+    document.getElementById('row').append(fig);
+    const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+    try { const res = await fetch('/__save-icon?name=' + encodeURIComponent(name), { method: 'POST', body: blob }); log(await res.text()); }
+    catch (e) { log('保存できませんでした: ' + name); }
+  }
+  log('おわり');
+})();
+</script>
+</body>
+</html>

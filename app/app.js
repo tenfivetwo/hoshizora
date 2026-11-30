@@ -11,7 +11,7 @@ const st = {
   timeOffset: 0,          // 分
   fov: BASEFOV,           // 縦の視野（度）
   showCons: false, showNames: false, camera: false,
-  ground: 'see', headingOffset: 0, camFov: 65, orientMode: 'fused',
+  headingOffset: 0, camFov: 65,
   sensor: 'none',         // none / abs（北が分かる）/ ios / rel（北が分からない）/ drag（センサーなし）
   drag: { az: 135, alt: 30 },
   selected: null,         // { kind, id }
@@ -85,9 +85,8 @@ function refAz(view) { const v = Math.abs(view.F[2]) < 0.8 ? view.F : view.U; re
 const wrapPi = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 // 向きの読み方
-//  fused（おすすめ）: 向きはジャイロ中心のセンサー（手で動かしても揺れにくい）で読み、
-//                    北の方角だけを方位センサー（磁気）でゆっくり合わせる
-//  abs: 方位センサーの値をそのまま使う（前の方式。加速や磁気で揺れやすい）
+//  向きはジャイロ中心のセンサー（手で動かしても揺れにくい）で読み、北の方角だけを方位センサー（磁気）でゆっくり合わせる。
+//  ジャイロ中心のセンサーが無い端末では、方位センサーの値をそのまま使う（加速や磁気で揺れやすい）
 const sens = { rel: null, relT: 0, abs: null, absT: 0, yaw: null, ios: false };
 function onOrient(e, isAbs) {
   if (e.beta == null || e.gamma == null) return;
@@ -117,7 +116,7 @@ function onOrient(e, isAbs) {
   }
   const relOk = sens.rel && now - sens.relT < 500, absOk = sens.abs && now - sens.absT < 500;
   let mode, view;
-  if (st.orientMode === 'fused' && relOk && sens.yaw != null) { mode = 'fused'; view = rotView(sens.rel, sens.yaw); }
+  if (relOk && sens.yaw != null) { mode = 'fused'; view = rotView(sens.rel, sens.yaw); }
   else if (absOk) { mode = 'abs'; view = sens.abs; }
   else if (relOk) { mode = 'rel'; view = sens.rel; }     // 北が分からない
   else return;
@@ -305,13 +304,12 @@ function draw(M, jd) {
 
 function drawGround() {
   const gw = gcv.width, gh = gcv.height, img = gctx.createImageData(gw, gh), d = img.data;
-  const hide = st.ground === 'hide';
-  const base = hide ? 0.93 : (st.camera ? 0.22 : 0.40);
-  const col = hide ? [34, 24, 16] : [118, 68, 28];
+  const base = st.camera ? 0.22 : 0.40;
+  const col = [118, 68, 28];
   for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) {
     const v = unproj((i + 0.5) / gw * W, (j + 0.5) / gh * H);
     const o = (j * gw + i) * 4;
-    if (v[2] < 0) { const a = base * (hide ? 1 : 0.8 + 0.2 * Math.min(1, -v[2] * 3)); d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = a * 255; }
+    if (v[2] < 0) { const a = base * (0.8 + 0.2 * Math.min(1, -v[2] * 3)); d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = a * 255; }
   }
   gctx.putImageData(img, 0, 0);
   ctx.imageSmoothingEnabled = true; ctx.drawImage(gcv, 0, 0, W, H);
@@ -383,7 +381,7 @@ function frame() {
   let b = '';
   const panelOpen = !$('sheet').classList.contains('hide') || !$('timePanel').classList.contains('hide') || !$('setPanel').classList.contains('hide');
   if (!panelOpen) {
-    if (V.F[2] < -0.15 && st.ground === 'see') b = 'warm|<b>地面の下を透かして表示中</b><br>地球の反対側の空が見えています';
+    if (V.F[2] < -0.15) b = 'warm|<b>地面の下を透かして表示中</b><br>地球の反対側の空が見えています';
     else if (info.day) b = '|<b>いまは昼です</b><br>明るくて見えない星を、計算で表示しています';
   }
   if (b !== lastBadge) {
@@ -539,8 +537,6 @@ $('timeNow').addEventListener('click', () => setOffset(0));
 setOffset(0);
 
 // 設定
-$('setGround').addEventListener('change', e => { st.ground = e.target.value; });
-$('setOrient').addEventListener('change', e => { st.orientMode = e.target.value; });
 $('setOffset').addEventListener('input', e => { st.headingOffset = +e.target.value; $('offVal').textContent = (st.headingOffset > 0 ? '+' : '') + st.headingOffset + '°'; });
 $('setCamFov').addEventListener('input', e => { st.camFov = +e.target.value; $('camFovVal').textContent = st.camFov + '°'; });
 function updateSetInfo() {

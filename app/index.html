@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#050816">
 <title>星空ビュー（試作）</title>
+<link rel="manifest" href="manifest.webmanifest?v=1">
+<link rel="icon" href="icon.svg?v=1" type="image/svg+xml">
+<link rel="icon" href="icons/favicon-32.png?v=1" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=1">
+<meta name="apple-mobile-web-app-title" content="星空ビュー">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -43,8 +48,6 @@
 <!-- 設定 -->
 <div class="panel hide" id="setPanel">
   <div class="ptitle">設定</div>
-  <label class="srow"><span>地面</span><select id="setGround"><option value="see">透かして見る（地球の向こう側も見える）</option><option value="hide">隠す</option></select></label>
-  <label class="srow"><span>向きの読み方</span><select id="setOrient"><option value="fused">ジャイロ中心（おすすめ・動かしても揺れにくい）</option><option value="abs">方位センサーのみ（前の方式）</option></select></label>
   <label class="srow"><span>方角の補正 <b id="offVal">0°</b></span><input type="range" id="setOffset" min="-45" max="45" step="1" value="0"></label>
   <label class="srow"><span>カメラの画角 <b id="camFovVal">65°</b></span><input type="range" id="setCamFov" min="35" max="95" step="1" value="65"></label>
   <div class="sinfo" id="setInfo"></div>
