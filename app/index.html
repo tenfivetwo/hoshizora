@@ -59,6 +59,7 @@
   <div class="ptitle">設定</div>
   <label class="srow"><span>方角の補正 <b id="offVal">0°</b></span><input type="range" id="setOffset" min="-45" max="45" step="1" value="0"></label>
   <label class="srow"><span>カメラの画角 <b id="camFovVal">65°</b></span><input type="range" id="setCamFov" min="35" max="95" step="1" value="65"></label>
+  <label class="chk"><input type="checkbox" id="setDiag"> センサーの様子を表示（不具合の調査用）</label>
   <div class="sinfo" id="setInfo"></div>
   <details class="credits">
     <summary>出典・ライセンス</summary>
@@ -83,6 +84,7 @@
 </div>
 
 <div class="toast hide" id="toast"></div>
+<pre class="diag hide" id="diag"></pre>
 
 <!-- 起動時の注意（毎回） -->
 <div class="warn" id="warn">

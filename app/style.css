@@ -144,3 +144,17 @@ body.camera #cam{display:block}
 @media (orientation: landscape) and (max-height: 560px) {
   .panel{max-height:calc(100vh - 70px)}
 }
+
+/* 検索欄は画面の上側に出す（下から出るキーボードで隠れないように）。高さはキーボードを除いた見える範囲（--vvh）に合わせる */
+#searchPanel{top:calc(env(safe-area-inset-top) + 120px);bottom:auto;max-height:calc(var(--vvh, 100vh) - 230px);display:flex;flex-direction:column}
+#searchPanel.hide{display:none}
+#searchPanel .sres{max-height:none;flex:1;min-height:0}
+@media (orientation: landscape) and (max-height: 560px) {
+  #searchPanel{top:calc(env(safe-area-inset-top) + 50px);bottom:auto;max-height:calc(var(--vvh, 100vh) - 60px)}
+}
+
+/* センサーの様子（調査用） */
+.diag{position:fixed;left:calc(env(safe-area-inset-left) + 8px);top:calc(env(safe-area-inset-top) + 120px);z-index:5;margin:0;padding:6px 8px;border-radius:8px;background:rgba(0,0,0,.72);color:#b8ffb8;font:10.5px/1.45 ui-monospace,Consolas,monospace;white-space:pre;pointer-events:none}
+.diag.hide{display:none}
+.chk{display:flex;gap:6px;align-items:center;font-size:12px;margin:6px 0}
+@media (orientation: landscape) and (max-height: 560px) { .diag{top:calc(env(safe-area-inset-top) + 60px);left:calc(env(safe-area-inset-left) + 60px)} }

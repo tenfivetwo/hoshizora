@@ -137,6 +137,10 @@ function resize() {
   gcv.width = 64; gcv.height = Math.max(32, Math.round(64 * H / W));
 }
 addEventListener('resize', resize); resize();
+// キーボードが出たときの「見えている高さ」を CSS に渡す（検索欄の高さに使う）
+function updateVvh() { const h = window.visualViewport ? visualViewport.height : innerHeight; document.documentElement.style.setProperty('--vvh', h + 'px'); }
+if (window.visualViewport) visualViewport.addEventListener('resize', updateVvh);
+addEventListener('resize', updateVvh); updateVvh();
 
 // ---- 向き（視線） ----
 let V = { R: [1, 0, 0], U: [0, 0, 1], F: [0, 1, 0] };
@@ -173,19 +177,22 @@ const wrapPi = a => Math.atan2(Math.sin(a), Math.cos(a));
 //  3つの角度（alpha・beta・gamma）で受け取る方式は、スマホを立てた姿勢（地平線を見るとき）で値が大きく揺れる（ジンバルロック）ため。
 //  クォータニオンが使えない端末（iPhone など）は、3つの角度の方式を使う。
 const sens = { rel: null, relT: 0, abs: null, absT: 0, yaw: null, yawT: 0, ios: false, eulerAbs: null, eulerAbsT: 0 };
-const qs = { on: false, lastT: 0, conv: 0, votes: 0 };   // conv: 1 = そのまま, -1 = 逆回転（向きの決まりを最初に確かめる）
+const qs = { on: false, lastT: 0, conv: 0, votes: 0, startT: 0, count: 0 };   // conv: 1 = そのまま, -1 = 逆回転（向きの決まりを最初に確かめる）
 
 // ジャイロ（rel）と方位センサー（abs）をまとめて、画面の向きを決める
 function fuse(now, fromAbs) {
-  // 「北のずれ」を約4秒かけて合わせる。方位センサーの傾きがジャイロと3°以上ちがうとき（手を動かしている最中）は使わない
+  // 「北のずれ」を合わせる。最初の3秒は素早く（約1秒）、そのあとは約20秒かけてゆっくり合わせる
+  // （磁気の北は揺れやすいので、ゆっくりにして画面が左右に流れないようにする。ジャイロ自体のずれはとても小さい）
+  // 方位センサーの傾きがジャイロと3°以上ちがうとき（手を動かしている最中）は使わない
   if (fromAbs && sens.abs && sens.rel && now - sens.relT < 300) {
     const d = wrapPi(refAz(sens.abs) - refAz(sens.rel));
-    if (sens.yaw == null) { sens.yaw = d; sens.yawT = now; }
+    if (sens.yaw == null) { sens.yaw = d; sens.yawT = now; sens.yaw0 = now; }
     else {
       const a = sens.abs, r = sens.rel;
       const tilt = Math.max(Math.abs(a.F[2] - r.F[2]), Math.abs(a.U[2] - r.U[2]), Math.abs(a.R[2] - r.R[2])) * R2D;
       const dt = Math.min(0.2, (now - (sens.yawT || now)) / 1000); sens.yawT = now;
-      if (tilt < 3) sens.yaw = wrapPi(sens.yaw + wrapPi(d - sens.yaw) * (1 - Math.exp(-dt / 4)));
+      const tau = now - sens.yaw0 < 3000 ? 1 : 20;
+      if (tilt < 3) sens.yaw = wrapPi(sens.yaw + wrapPi(d - sens.yaw) * (1 - Math.exp(-dt / tau)));
     }
   }
   const relOk = sens.rel && now - sens.relT < 500, absOk = sens.abs && now - sens.absT < 500;
@@ -202,6 +209,7 @@ function fuse(now, fromAbs) {
 function onOrient(e, isAbs) {
   if (e.beta == null || e.gamma == null) return;
   const now = performance.now();
+  sens.eulerCount = (sens.eulerCount || 0) + 1;
   const useEuler = !(qs.on && now - qs.lastT < 500);   // クォータニオンが届いている間は使わない
   if (typeof e.webkitCompassHeading === 'number' && !isNaN(e.webkitCompassHeading)) {
     sens.ios = true;   // iPhone：1つの値に、ジャイロの向き（alpha）と方位（webkitCompassHeading）の両方が入っている
@@ -227,25 +235,33 @@ function quatView(q, inverse) {
   const c2 = [2 * (x * z + y * w), 2 * (y * z - x * w), 1 - 2 * (x * x + y * y)];   // 画面から手前
   return orthoView([-c2[0], -c2[1], -c2[2]], c1);
 }
-// 最初に、3つの角度の方式と見比べて、回転の向きの決まりを確かめる（5回続けて合えば決める）
+// 最初に、3つの角度の方式と見比べて、回転の向きの決まりを確かめる。
+// 比べるのは「上下方向の成分」だけ（3つの角度の方式でも、立てた姿勢で揺れない部分）。3回続けて合えば決める。
+// 2秒たっても決まらなければ、規格どおりの向き（そのまま）を使う
 function decideQuat(q) {
-  const e = sens.eulerAbs; if (!e || performance.now() - sens.eulerAbsT > 300) return;
+  const now = performance.now();
+  if (!qs.startT) qs.startT = now;
+  if (now - qs.startT > 2000) { qs.conv = 1; qs.decided = '時間切れ（規格どおり）'; return; }
+  const e = sens.eulerAbs; if (!e || now - sens.eulerAbsT > 300) return;
   const a = quatView(q, false), b = quatView(q, true);
-  if (dot(a.F, e.F) > 0.9 && dot(a.U, e.U) > 0.8) { qs.votes = Math.max(0, qs.votes) + 1; if (qs.votes >= 5) qs.conv = 1; }
-  else if (dot(b.F, e.F) > 0.9 && dot(b.U, e.U) > 0.8) { qs.votes = Math.min(0, qs.votes) - 1; if (qs.votes <= -5) qs.conv = -1; }
+  const errA = Math.abs(a.U[2] - e.U[2]) + Math.abs(a.R[2] - e.R[2]) + Math.abs(a.F[2] - e.F[2]);
+  const errB = Math.abs(b.U[2] - e.U[2]) + Math.abs(b.R[2] - e.R[2]) + Math.abs(b.F[2] - e.F[2]);
+  if (Math.abs(errA - errB) < 0.3) return;   // 見分けがつかない姿勢
+  if (errA < errB && errA < 0.2) { qs.votes = Math.max(0, qs.votes) + 1; if (qs.votes >= 3) { qs.conv = 1; qs.decided = '確認済み（そのまま）'; } }
+  else if (errB < errA && errB < 0.2) { qs.votes = Math.min(0, qs.votes) - 1; if (qs.votes <= -3) { qs.conv = -1; qs.decided = '確認済み（逆向き）'; } }
 }
 function startQuatSensors() {
-  if (!('RelativeOrientationSensor' in window) || !('AbsoluteOrientationSensor' in window)) return;
+  if (!('RelativeOrientationSensor' in window) || !('AbsoluteOrientationSensor' in window)) { qs.error = 'この端末・ブラウザでは使えない'; return; }
   try {
     const opt = { frequency: 60, referenceFrame: 'screen' };
     const rel = new RelativeOrientationSensor(opt), abs = new AbsoluteOrientationSensor(opt);
-    const stop = () => { qs.on = false; try { rel.stop(); abs.stop(); } catch (e) { } };
+    const stop = ev => { qs.on = false; qs.error = (ev && ev.error && (ev.error.name || ev.error.message)) || 'エラー'; try { rel.stop(); abs.stop(); } catch (e) { } };
     rel.addEventListener('error', stop); abs.addEventListener('error', stop);
     abs.addEventListener('reading', () => {
       if (!abs.quaternion) return;
       if (!qs.conv) { decideQuat(abs.quaternion); return; }
       const now = performance.now();
-      sens.abs = quatView(abs.quaternion, qs.conv < 0); sens.absT = now; qs.on = true; qs.lastT = now;
+      sens.abs = quatView(abs.quaternion, qs.conv < 0); sens.absT = now; qs.on = true; qs.lastT = now; qs.count++;
       fuse(now, true);
     });
     rel.addEventListener('reading', () => {
@@ -1050,3 +1066,33 @@ function drawTarget() {
 }
 
 requestAnimationFrame(frame);
+
+// ---- センサーの様子（不具合の調査用。設定で表示する） ----
+const diagHist = [];
+let diagTimer = null;
+function azDeg(v) { return v ? ((Math.atan2(v[0], v[1]) * R2D) + 360) % 360 : null; }
+function spread(list) {   // 角度の広がり（最大−最小、360°の折り返しを考える）
+  const xs = list.filter(x => x != null); if (xs.length < 2) return 0;
+  const base = xs[0]; const ds = xs.map(x => ((x - base + 540) % 360) - 180);
+  return Math.max(...ds) - Math.min(...ds);
+}
+function updateDiag() {
+  const view = azDeg(V.F), rel = sens.rel ? refAz(sens.rel) * R2D : null, abs = sens.abs ? refAz(sens.abs) * R2D : null;
+  diagHist.push({ view, abs }); if (diagHist.length > 8) diagHist.shift();
+  const f = n => n == null ? '—' : (Math.round(((n % 360) + 360) % 360 * 10) / 10).toFixed(1) + '°';
+  const how = qs.on ? '回転（クォータニオン）' : '角度（alpha/beta/gamma）';
+  $('diag').textContent = [
+    `受け取り方：${how}`,
+    `回転の方式：${qs.error ? '使えない（' + qs.error + '）' : qs.decided || (qs.conv ? '' : '確認中')}`,
+    `受信数：回転 ${qs.count}／角度 ${sens.eulerCount || 0}`,
+    `画面の向き：${f(view)}（高さ ${Math.round(Math.asin(clamp(V.F[2], -1, 1)) * R2D)}°）`,
+    `ジャイロ側：${f(rel)}  方位センサー側：${f(abs)}`,
+    `北のずれ補正：${sens.yaw == null ? '—' : (sens.yaw * R2D).toFixed(1) + '°'}`,
+    `2秒間の左右の動き：画面 ${spread(diagHist.map(h => h.view)).toFixed(1)}°／方位センサー ${spread(diagHist.map(h => h.abs)).toFixed(1)}°`,
+  ].join('\n');
+}
+$('setDiag').addEventListener('change', e => {
+  $('diag').classList.toggle('hide', !e.target.checked);
+  clearInterval(diagTimer); diagHist.length = 0;
+  if (e.target.checked) { updateDiag(); diagTimer = setInterval(updateDiag, 250); }
+});
