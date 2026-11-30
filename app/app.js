@@ -11,7 +11,7 @@ const st = {
   timeOffset: 0,          // 分
   fov: BASEFOV,           // 縦の視野（度）
   showCons: false, showNames: false, camera: false,
-  ground: 'see', headingOffset: 0, camFov: 65,
+  ground: 'see', headingOffset: 0, camFov: 65, orientMode: 'fused',
   sensor: 'none',         // none / abs（北が分かる）/ ios / rel（北が分からない）/ drag（センサーなし）
   drag: { az: 135, alt: 30 },
   selected: null,         // { kind, id }
@@ -65,18 +65,9 @@ function screenAngle() {
   return typeof window.orientation === 'number' ? window.orientation : 0;
 }
 
-let relWarned = false;
-function onOrient(e, isAbs) {
-  if (e.beta == null || e.gamma == null) return;
-  let alpha, mode;
-  if (typeof e.webkitCompassHeading === 'number' && !isNaN(e.webkitCompassHeading)) { alpha = 360 - e.webkitCompassHeading; mode = 'ios'; }
-  else if (isAbs || e.absolute === true) { if (e.alpha == null) return; alpha = e.alpha; mode = 'abs'; }
-  else { if (st.sensor === 'abs' || e.alpha == null) return; alpha = e.alpha; mode = 'rel'; }
-  if (st.sensor !== mode) {
-    st.sensor = mode;
-    if (mode === 'rel' && !relWarned) { relWarned = true; toast('北の向きが分からないため、方角がずれることがあります。<br>「設定」の方角の補正で合わせられます'); }
-  }
-  const a = (alpha - st.headingOffset) * D2R, b = e.beta * D2R, g = e.gamma * D2R;
+// センサーの値（alpha, beta, gamma）→ 視線の向き
+function viewFromEuler(alphaDeg, betaDeg, gammaDeg) {
+  const a = alphaDeg * D2R, b = betaDeg * D2R, g = gammaDeg * D2R;
   const ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b), cg = Math.cos(g), sg = Math.sin(g);
   // R = Rz(alpha)·Rx(beta)·Ry(gamma)：スマホの軸を [東,北,上] で表す
   const c0 = [ca * cg - sa * sb * sg, sa * cg + ca * sb * sg, -cb * sg];  // スマホの右
@@ -84,14 +75,62 @@ function onOrient(e, isAbs) {
   const c2 = [ca * sg + cg * sa * sb, sa * sg - ca * cg * sb, cb * cg];  // 画面から手前
   const th = screenAngle() * D2R, ct = Math.cos(th), s = Math.sin(th);
   const U = [s * c0[0] + ct * c1[0], s * c0[1] + ct * c1[1], s * c0[2] + ct * c1[2]];
-  target = orthoView([-c2[0], -c2[1], -c2[2]], U);
+  return orthoView([-c2[0], -c2[1], -c2[2]], U);
+}
+// 方位を d（ラジアン、時計回り）だけ回す
+function rotAz(v, d) { const c = Math.cos(d), s = Math.sin(d); return [v[0] * c + v[1] * s, -v[0] * s + v[1] * c, v[2]]; }
+function rotView(view, d) { return orthoView(rotAz(view.F, d), rotAz(view.U, d)); }
+// 向きを比べるための方位（真上・真下を向いているときは画面の上方向で比べる）
+function refAz(view) { const v = Math.abs(view.F[2]) < 0.8 ? view.F : view.U; return Math.atan2(v[0], v[1]); }
+const wrapPi = a => Math.atan2(Math.sin(a), Math.cos(a));
+
+// 向きの読み方
+//  fused（おすすめ）: 向きはジャイロ中心のセンサー（手で動かしても揺れにくい）で読み、
+//                    北の方角だけを方位センサー（磁気）でゆっくり合わせる
+//  abs: 方位センサーの値をそのまま使う（前の方式。加速や磁気で揺れやすい）
+const sens = { rel: null, relT: 0, abs: null, absT: 0, yaw: null, ios: false };
+function onOrient(e, isAbs) {
+  if (e.beta == null || e.gamma == null) return;
+  const now = performance.now();
+  if (typeof e.webkitCompassHeading === 'number' && !isNaN(e.webkitCompassHeading)) {
+    sens.ios = true;   // iPhone：1つの値に、ジャイロの向き（alpha）と方位（webkitCompassHeading）の両方が入っている
+    if (e.alpha != null) { sens.rel = viewFromEuler(e.alpha, e.beta, e.gamma); sens.relT = now; }
+    sens.abs = viewFromEuler(360 - e.webkitCompassHeading, e.beta, e.gamma); sens.absT = now;
+  } else if (isAbs || e.absolute === true) {
+    if (e.alpha == null) return;
+    sens.abs = viewFromEuler(e.alpha, e.beta, e.gamma); sens.absT = now;
+  } else {
+    if (e.alpha == null) return;
+    sens.rel = viewFromEuler(e.alpha, e.beta, e.gamma); sens.relT = now;
+  }
+  // ジャイロの向きと方位センサーの向きの「北のずれ」を、ゆっくり（約4秒かけて）合わせる。
+  // 方位センサーの値が来たときだけ合わせ、傾きがジャイロと3°以上ちがうとき（手を動かしている最中）は使わない
+  const fromAbs = sens.ios || isAbs || e.absolute === true;
+  if (fromAbs && sens.abs && sens.rel && now - sens.relT < 300) {
+    const d = wrapPi(refAz(sens.abs) - refAz(sens.rel));
+    if (sens.yaw == null) { sens.yaw = d; sens.yawT = now; }
+    else {
+      const tilt = Math.max(Math.abs(Math.asin(sens.abs.F[2]) - Math.asin(sens.rel.F[2])), Math.abs(Math.asin(sens.abs.U[2]) - Math.asin(sens.rel.U[2]))) * R2D;
+      const dt = Math.min(0.2, (now - (sens.yawT || now)) / 1000); sens.yawT = now;
+      if (tilt < 3) sens.yaw = wrapPi(sens.yaw + wrapPi(d - sens.yaw) * (1 - Math.exp(-dt / 4)));
+    }
+  }
+  const relOk = sens.rel && now - sens.relT < 500, absOk = sens.abs && now - sens.absT < 500;
+  let mode, view;
+  if (st.orientMode === 'fused' && relOk && sens.yaw != null) { mode = 'fused'; view = rotView(sens.rel, sens.yaw); }
+  else if (absOk) { mode = 'abs'; view = sens.abs; }
+  else if (relOk) { mode = 'rel'; view = sens.rel; }     // 北が分からない
+  else return;
+  st.sensor = mode;
+  target = rotView(view, st.headingOffset * D2R);
 }
 
 function updateView() {
-  if (st.sensor === 'abs' || st.sensor === 'ios' || st.sensor === 'rel') {
+  if (st.sensor === 'fused' || st.sensor === 'abs' || st.sensor === 'rel') {
     if (!target) return;
+    const k = st.sensor === 'fused' ? 0.35 : 0.22;
     if (dot(V.F, target.F) < 0.3) V = target;
-    else V = orthoView(lerp3(V.F, target.F, 0.22), lerp3(V.U, target.U, 0.22));
+    else V = orthoView(lerp3(V.F, target.F, k), lerp3(V.U, target.U, k));
   } else {
     const az = st.drag.az * D2R, al = st.drag.alt * D2R;
     const F = [Math.sin(az) * Math.cos(al), Math.cos(az) * Math.cos(al), Math.sin(al)];
@@ -501,10 +540,11 @@ setOffset(0);
 
 // 設定
 $('setGround').addEventListener('change', e => { st.ground = e.target.value; });
+$('setOrient').addEventListener('change', e => { st.orientMode = e.target.value; });
 $('setOffset').addEventListener('input', e => { st.headingOffset = +e.target.value; $('offVal').textContent = (st.headingOffset > 0 ? '+' : '') + st.headingOffset + '°'; });
 $('setCamFov').addEventListener('input', e => { st.camFov = +e.target.value; $('camFovVal').textContent = st.camFov + '°'; });
 function updateSetInfo() {
-  const sensor = { abs: '方位センサーあり（北が分かる）', ios: '方位センサーあり（iPhone）', rel: '北が分からないモード（補正で合わせてください）', drag: 'センサーなし（ドラッグで見回す）', none: '確認中' }[st.sensor];
+  const sensor = { fused: 'ジャイロ＋方位の補正（北のずれ ' + (sens.yaw == null ? '—' : Math.round(sens.yaw * R2D) + '°') + '）', abs: '方位センサーのみ', rel: '北が分からないモード（補正で合わせてください）', drag: 'センサーなし（ドラッグで見回す）', none: '確認中' }[st.sensor] + (sens.ios ? '・iPhone' : '');
   $('setInfo').textContent = `向き：${sensor}\n場所：${fmtLat(st.lat)} ${fmtLon(st.lon)}（${st.locSrc}）\n星のデータ：明るい星 ${STARS.length}個・星座 ${CONSTELLATIONS.length}個（試作）`;
 }
 
@@ -551,6 +591,7 @@ $('go').addEventListener('click', async () => {
   addEventListener('deviceorientation', e => onOrient(e, false));
   setTimeout(() => {
     if (st.sensor === 'none') { st.sensor = 'drag'; toast('向きのセンサーが見つかりません。<br>指やマウスでドラッグすると見回せます'); }
+    else if (st.sensor === 'rel') toast('北の向きが分からないため、方角がずれることがあります。<br>「設定」の方角の補正で合わせられます');
   }, 1800);
   getLocation();
   $('warn').classList.add('gone');
