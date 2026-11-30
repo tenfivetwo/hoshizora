@@ -116,3 +116,73 @@ function azAlt(v) {
   let az = Math.atan2(v[0], v[1]) * R2D; if (az < 0) az += 360;
   return { az, alt: Math.asin(Math.max(-1, Math.min(1, v[2]))) * R2D };
 }
+
+// ---- 惑星（JPL の近似軌道要素 1800〜2050年用。誤差は数分角程度） ----
+// [a, e, I, L, 近日点黄経, 昇交点黄経] と 1世紀あたりの変化
+const PLANET_EL = {
+  mercury: [[0.38709927, 0.20563593, 7.00497902, 252.25032350, 77.45779628, 48.33076593], [0.00000037, 0.00001906, -0.00594749, 149472.67411175, 0.16047689, -0.12534081]],
+  venus:   [[0.72333566, 0.00677672, 3.39467605, 181.97909950, 131.60246718, 76.67984255], [0.00000390, -0.00004107, -0.00078890, 58517.81538729, 0.00268329, -0.27769418]],
+  earth:   [[1.00000261, 0.01671123, -0.00001531, 100.46457166, 102.93768193, 0.0], [0.00000562, -0.00004392, -0.01294668, 35999.37244981, 0.32327364, 0.0]],
+  mars:    [[1.52371034, 0.09339410, 1.84969142, -4.55343205, -23.94362959, 49.55953891], [0.00001847, 0.00007882, -0.00813131, 19140.30268499, 0.44441088, -0.29257343]],
+  jupiter: [[5.20288700, 0.04838624, 1.30439695, 34.39644051, 14.72847983, 100.47390909], [-0.00011607, -0.00013253, -0.00183714, 3034.74612775, 0.21252668, 0.20469106]],
+  saturn:  [[9.53667594, 0.05386179, 2.48599187, 49.95424423, 92.59887831, 113.66242448], [-0.00125060, -0.00050991, 0.00193609, 1222.49362201, -0.41897216, -0.28867794]],
+  uranus:  [[19.18916464, 0.04725744, 0.77263783, 313.23810451, 170.95427630, 74.01692503], [-0.00196176, -0.00004397, -0.00242939, 428.48202785, 0.40805281, 0.04240589]],
+  neptune: [[30.06992276, 0.00859048, 1.77004347, -55.12002969, 44.96476227, 131.78422574], [0.00026291, 0.00005105, 0.00035372, 218.45945325, -0.32241464, -0.00508664]],
+};
+// 太陽を中心にした位置（赤道座標 J2000、単位 au）
+function helioPos(name, jd) {
+  const T = (jd - 2451545) / 36525, [e0, de] = PLANET_EL[name];
+  const a = e0[0] + de[0] * T, e = e0[1] + de[1] * T, I = (e0[2] + de[2] * T) * D2R;
+  const L = e0[3] + de[3] * T, wb = e0[4] + de[4] * T, Om = (e0[5] + de[5] * T) * D2R;
+  const w = wb * D2R - Om;
+  let M = ((L - wb) % 360 + 540) % 360 - 180; M *= D2R;
+  let E = M + e * Math.sin(M);
+  for (let i = 0; i < 8; i++) E -= (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E));
+  const xp = a * (Math.cos(E) - e), yp = a * Math.sqrt(1 - e * e) * Math.sin(E);
+  const cw = Math.cos(w), sw = Math.sin(w), cO = Math.cos(Om), sO = Math.sin(Om), cI = Math.cos(I), sI = Math.sin(I);
+  const x = (cw * cO - sw * sO * cI) * xp + (-sw * cO - cw * sO * cI) * yp;
+  const y = (cw * sO + sw * cO * cI) * xp + (-sw * sO + cw * cO * cI) * yp;
+  const z = (sw * sI) * xp + (cw * sI) * yp;
+  const ep = 23.43928 * D2R;
+  return [x, y * Math.cos(ep) - z * Math.sin(ep), y * Math.sin(ep) + z * Math.cos(ep)];
+}
+// 地球から見た向き（単位ベクトル）と距離（au）
+function geoFromHelio(p, earth) {
+  const d = [p[0] - earth[0], p[1] - earth[1], p[2] - earth[2]];
+  const r = Math.hypot(d[0], d[1], d[2]);
+  return { vec: [d[0] / r, d[1] / r, d[2] / r], dist: r };
+}
+
+// ---- 探査機（probes.js の JPL Horizons のデータから位置を出す） ----
+const GM_SUN = 0.0002959122082855911;  // au^3/日^2
+// 太陽中心の位置（ICRF 赤道座標・au）。データの範囲外なら null
+function probeHelio(id, jd) {
+  const f = PROBE_DATA.far[id];
+  if (f) {
+    const x = (jd - f.jd0) / f.step, k = Math.floor(x);
+    if (k < 0 || k >= f.v.length - 1) return null;
+    const t = x - k, a = f.v[k], b = f.v[k + 1], h = f.step;
+    // エルミート補間（位置と速度を使う）
+    const h00 = 2 * t ** 3 - 3 * t * t + 1, h10 = t ** 3 - 2 * t * t + t, h01 = -2 * t ** 3 + 3 * t * t, h11 = t ** 3 - t * t;
+    return [0, 1, 2].map(i => h00 * a[i] + h10 * h * a[i + 3] + h01 * b[i] + h11 * h * b[i + 3]);
+  }
+  const n = PROBE_DATA.near[id];
+  if (n) {
+    const k = Math.round((jd - n.jd0) / n.step);
+    if (k < 0 || k >= n.el.length) return null;
+    const [e, q, inc, Om, w, tp] = n.el[k];
+    const a = q / (1 - e), mm = Math.sqrt(GM_SUN / (a * a * a));
+    let M = (mm * (jd - tp)) % (2 * Math.PI);
+    let E = M + e * Math.sin(M);
+    for (let i = 0; i < 30; i++) { const d = (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E)); E -= d; if (Math.abs(d) < 1e-12) break; }
+    const xp = a * (Math.cos(E) - e), yp = a * Math.sqrt(1 - e * e) * Math.sin(E);
+    const I = inc * D2R, O = Om * D2R, W = w * D2R;
+    const cw = Math.cos(W), sw = Math.sin(W), cO = Math.cos(O), sO = Math.sin(O), cI = Math.cos(I), sI = Math.sin(I);
+    return [
+      (cw * cO - sw * sO * cI) * xp + (-sw * cO - cw * sO * cI) * yp,
+      (cw * sO + sw * cO * cI) * xp + (-sw * sO + cw * cO * cI) * yp,
+      (sw * sI) * xp + (cw * sI) * yp,
+    ];
+  }
+  return null;
+}

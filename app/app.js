@@ -35,6 +35,23 @@ CONSTELLATIONS.forEach(c => {
   c.v = norm(sum);
 });
 const consById = Object.fromEntries(CONSTELLATIONS.map(c => [c.id, c]));
+ASTERISMS.forEach(a => {
+  const ids = new Set(); a.lines.forEach(l => l.forEach(id => ids.add(id)));
+  let sum = [0, 0, 0]; ids.forEach(id => { const v = starById[id].v; sum = [sum[0] + v[0], sum[1] + v[1], sum[2] + v[2]]; });
+  a.v = norm(sum);
+});
+const astById = Object.fromEntries(ASTERISMS.map(a => [a.id, a]));
+const planetData = PLANETS.map(p => ({ ...p, p: null, enu: null, dist: 0 }));
+const planetById = Object.fromEntries(planetData.map(p => [p.id, p]));
+const probeData = PROBES.map(p => ({ ...p, p: null, enu: null, dist: 0, sunDist: 0 }));
+const probeById = Object.fromEntries(probeData.map(p => [p.id, p]));
+// 距離の表し方（au → km と光の時間）
+function distText(au) {
+  const km = au * 1.495979e8, sec = au * 499.005;
+  const kmT = km >= 1e8 ? `約${(km / 1e8).toFixed(km >= 1e9 ? 0 : 1)}億km` : `約${Math.round(km / 1e4).toLocaleString()}万km`;
+  const lt = sec < 3600 ? `光で約${Math.round(sec / 60)}分` : sec < 86400 * 2 ? `光で約${(sec / 3600).toFixed(1)}時間` : `光で約${(sec / 86400).toFixed(1)}日`;
+  return `地球から ${au.toFixed(au < 10 ? 2 : 1)} au（${kmT}・${lt}）`;
+}
 const dsoData = DSO.map(d => ({ ...d, v: eqVec(d.ra, d.dec), p: null }));
 const dsoById = Object.fromEntries(dsoData.map(d => [d.id, d]));
 const MW = makeMilkyWay(3600);
@@ -225,24 +242,28 @@ function draw(M, jd) {
   // 地面（地平線より下）
   drawGround();
 
-  // 星座の線
-  const selCons = st.selected && st.selected.kind === 'cons' ? st.selected.id : null;
-  if (st.showCons || selCons) {
-    for (const c of CONSTELLATIONS) {
-      const sel = c.id === selCons; if (!st.showCons && !sel) continue;
-      ctx.strokeStyle = sel ? 'rgba(255,211,110,.95)' : 'rgba(130,185,255,.6)'; ctx.lineWidth = sel ? 2.2 : 1.2;
+  // 星座の線・星の並び（大三角など）の線
+  const sel = st.selected || {};
+  const drawFigures = (list, kind, normal, picked, width, dash) => {
+    if (!st.showCons && sel.kind !== kind) return;
+    ctx.save(); if (dash) ctx.setLineDash(dash);
+    for (const c of list) {
+      const on = sel.kind === kind && sel.id === c.id; if (!st.showCons && !on) continue;
+      ctx.strokeStyle = on ? picked : normal; ctx.lineWidth = on ? width + 1 : width;
       ctx.beginPath();
       for (const [a, b] of c.lines) {
         const pa = starById[a].p, pb = starById[b].p; if (!pa || !pb) continue;
         const L = Math.hypot(pb[0] - pa[0], pb[1] - pa[1]); if (L > Math.max(W, H) * 1.5 || L < 1) continue;
-        if (!onScreen(pa, 0) && !onScreen(pb, 0) && L < Math.max(W, H)) { /* 両端とも画面外：たいてい見えない */ }
         const gap = Math.min(6, L / 3), ux = (pb[0] - pa[0]) / L, uy = (pb[1] - pa[1]) / L;
         ctx.moveTo(pa[0] + ux * gap, pa[1] + uy * gap); ctx.lineTo(pb[0] - ux * gap, pb[1] - uy * gap);
-        segs.push({ id: c.id, a: pa, b: pb });
+        segs.push({ kind, id: c.id, a: pa, b: pb });
       }
       ctx.stroke();
     }
-  }
+    ctx.restore();
+  };
+  drawFigures(CONSTELLATIONS, 'cons', 'rgba(130,185,255,.6)', 'rgba(255,211,110,.95)', 1.2, null);
+  drawFigures(ASTERISMS, 'ast', 'rgba(255,205,120,.55)', 'rgba(255,225,150,1)', 1.4, [6, 5]);
 
   // 星の名前
   if (st.showNames) {
@@ -258,6 +279,12 @@ function draw(M, jd) {
       const p = proj(mulMV(M, c.v)); if (!onScreen(p)) continue;
       const w = ctx.measureText(c.name).width; ctx.fillText(c.name, p[0] - w / 2, p[1]);
       picks.push({ kind: 'cons', id: c.id, x: p[0], y: p[1] - 4, r: Math.max(14, w / 2), pri: 1.5 });
+    }
+    ctx.font = `bold 12px ${FONT}`; ctx.fillStyle = '#ffd98a';
+    for (const a of ASTERISMS) {
+      const p = proj(mulMV(M, a.v)); if (!onScreen(p)) continue;
+      const w = ctx.measureText(a.name).width; ctx.fillText(a.name, p[0] - w / 2, p[1] + 16);
+      picks.push({ kind: 'ast', id: a.id, x: p[0], y: p[1] + 12, r: Math.max(14, w / 2), pri: 1.6 });
     }
   }
 
@@ -290,6 +317,37 @@ function draw(M, jd) {
     ctx.fill(); ctx.restore();
     ctx.font = `bold 12px ${FONT}`; ctx.fillStyle = '#f4efd8'; ctx.fillText('月', x + r + 6, y + 4);
     picks.push({ kind: 'moon', id: 'moon', x, y, r: r + 8, pri: 3 });
+  }
+
+  // 惑星
+  const earthH = helioPos('earth', jd);
+  for (const pl of planetData) {
+    const g = geoFromHelio(helioPos(pl.id, jd), earthH);
+    pl.enu = mulMV(M, g.vec); pl.dist = g.dist; pl.p = proj(pl.enu);
+    if (!onScreen(pl.p, 30)) continue;
+    const [x, y] = pl.p, r = pl.r * Math.min(1.6, Math.pow(zoom, 0.25));
+    const gr = ctx.createRadialGradient(x, y, 0, x, y, r * 3.2);
+    gr.addColorStop(0, `rgba(${pl.col},.55)`); gr.addColorStop(1, `rgba(${pl.col},0)`);
+    ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, y, r * 3.2, 0, 7); ctx.fill();
+    ctx.fillStyle = `rgb(${pl.col})`; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+    if (pl.id === 'saturn') { ctx.strokeStyle = `rgba(${pl.col},.9)`; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.ellipse(x, y, r * 2.1, r * 0.7, -0.35, 0, 7); ctx.stroke(); }
+    ctx.font = `bold 12px ${FONT}`; ctx.fillStyle = `rgb(${pl.col})`; ctx.fillText(pl.name, x + r + 6, y + 4);
+    picks.push({ kind: 'planet', id: pl.id, x, y, r: r + 6, pri: 2.5 });
+  }
+
+  // 探査機
+  for (const pr of probeData) {
+    const h = probeHelio(pr.id, jd); pr.p = null; if (!h) continue;
+    const g = geoFromHelio(h, earthH);
+    pr.enu = mulMV(M, g.vec); pr.dist = g.dist; pr.sunDist = Math.hypot(h[0], h[1], h[2]); pr.p = proj(pr.enu);
+    if (!onScreen(pr.p, 30)) continue;
+    const [x, y] = pr.p;
+    ctx.save(); ctx.translate(x, y); ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = 'rgba(120,235,255,.25)'; ctx.fillRect(-7, -7, 14, 14);
+    ctx.strokeStyle = '#7debff'; ctx.lineWidth = 1.5; ctx.strokeRect(-4.5, -4.5, 9, 9);
+    ctx.restore();
+    ctx.font = `bold 11px ${FONT}`; ctx.fillStyle = '#7debff'; ctx.fillText(pr.name, x + 10, y - 6);
+    picks.push({ kind: 'probe', id: pr.id, x, y, r: 12, pri: 2.4 });
   }
 
   // 選んだ天体の印
@@ -337,6 +395,8 @@ function selectedPoint() {
   if (s.kind === 'dso') return dsoById[s.id].p;
   if (s.kind === 'sun') return sunP;
   if (s.kind === 'moon') return moonP;
+  if (s.kind === 'planet') return planetById[s.id].p;
+  if (s.kind === 'probe') return probeById[s.id].p;
   return null;
 }
 
@@ -417,6 +477,21 @@ function showInfo(hit) {
     kind = '星座'; title = c.name;
     meta = `${seasonText(c)}<br>${where(mulMV(lastM, c.v))}`;
     text = c.desc;
+  } else if (hit.kind === 'planet') {
+    const pl = planetById[hit.id];
+    kind = '惑星'; title = pl.name;
+    meta = `${distText(pl.dist)}<br>${where(pl.enu)}`;
+    text = pl.desc;
+  } else if (hit.kind === 'probe') {
+    const pr = probeById[hit.id];
+    kind = `探査機（${pr.launch}打ち上げ）`; title = pr.name;
+    meta = `${distText(pr.dist)}<br>太陽から ${pr.sunDist.toFixed(pr.sunDist < 10 ? 2 : 1)} au ・ ${pr.status}<br>${where(pr.enu)}`;
+    text = pr.desc + '（位置は NASA/JPL の公開データから計算）';
+  } else if (hit.kind === 'ast') {
+    const a = astById[hit.id];
+    kind = '星の並び（星座ではない目印）'; title = a.name;
+    meta = `見ごろは${a.season}の夜<br>${where(mulMV(lastM, a.v))}`;
+    text = a.desc;
   } else if (hit.kind === 'dso') {
     const d = dsoById[hit.id];
     kind = d.kind; title = d.name; meta = where(mulMV(lastM, d.v)); text = d.desc;
@@ -459,7 +534,9 @@ function pickAt(x, y) {
     if (d < lim) { const s = d - p.pri * 8; if (s < bs) { bs = s; best = p; } }
   }
   if (best) return best;
-  for (const s of segs) if (distSeg(x, y, s.a, s.b) < 12) return { kind: 'cons', id: s.id };
+  let bestSeg = null, bd = 12;
+  for (const s of segs) { const d = distSeg(x, y, s.a, s.b) - (s.kind === 'ast' ? 1 : 0); if (d < bd) { bd = d; bestSeg = s; } }
+  if (bestSeg) return { kind: bestSeg.kind, id: bestSeg.id };
   return null;
 }
 
