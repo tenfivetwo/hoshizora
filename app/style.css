@@ -176,3 +176,25 @@ body.camera #cam{display:block}
 
 /* 注意画面の免責の一文 */
 .warn .disc{margin:0 0 16px;padding:9px 12px;border-radius:12px;border:1px solid rgba(255,181,71,.45);background:rgba(255,181,71,.08);font-size:12px;line-height:1.6;color:#ffe2b0}
+
+/* 和名の欄（星の説明の中） */
+.wamei{margin:8px 0 0;padding:8px 10px;border-radius:12px;background:rgba(255,214,140,.07);border:1px solid rgba(255,214,140,.28)}
+.wamei.hide{display:none}
+.wamei .wl{font-size:10.5px;color:#ffcf8a;letter-spacing:.05em}
+.wamei .wn{font-size:16px;font-weight:bold;color:#ffe9c4;margin:1px 0 0}
+.wamei .wy{font-size:11px;color:#e8d3b0;opacity:.85;margin-left:4px;font-weight:normal}
+.wamei .wt{margin:4px 0 0;font-size:12.5px;line-height:1.7;opacity:.95}
+
+/* 太陽が画面に入ったときの注意（カメラに重ねているときは赤く目立たせる） */
+.sunwarn{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 76px);z-index:6;display:flex;align-items:center;gap:8px;max-width:calc(100vw - 120px);padding:7px 12px;border-radius:14px;background:rgba(70,42,0,.9);border:1px solid #ffb547;color:#ffe3b0;font-size:12px;line-height:1.45;pointer-events:none;box-shadow:0 4px 18px rgba(0,0,0,.45)}
+.sunwarn svg{flex:none;width:22px;height:22px}
+.sunwarn b{color:#ffd27a}
+.sunwarn.cam{background:rgba(110,10,10,.92);border-color:#ff6b5a;color:#ffe0da;animation:sunpulse 1.6s ease-in-out infinite}
+.sunwarn.cam b{color:#fff}
+@keyframes sunpulse{50%{box-shadow:0 0 0 4px rgba(255,107,90,.35),0 4px 18px rgba(0,0,0,.45)}}
+.sunwarn.hide{display:none}
+body.seeking .sunwarn{top:calc(env(safe-area-inset-top) + 114px)}
+@media (orientation: landscape) and (max-height: 560px) {
+  .sunwarn{top:calc(env(safe-area-inset-top) + 56px)}
+  body.seeking .sunwarn{top:calc(env(safe-area-inset-top) + 92px)}
+}

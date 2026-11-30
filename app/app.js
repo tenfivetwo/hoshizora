@@ -1,7 +1,7 @@
 'use strict';
 const tr = T;   // starFacts など T が別の意味で使われる場所用
 // 版の番号（公開する前に node tools/bump-version.mjs で上げる）
-const APP_VERSION = '2026-11-30.14';
+const APP_VERSION = '2026-11-30.15';
 // 星空ビュー（試作）本体
 const $ = id => document.getElementById(id);
 const cv = $('sky'), ctx = cv.getContext('2d');
@@ -67,7 +67,7 @@ let deep = null, deepLoading = false;
 function ensureDeep() {
   if (deep || deepLoading) return;
   deepLoading = true;
-  fetch('stars-deep.json?v=2026-11-30.14').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
+  fetch('stars-deep.json?v=2026-11-30.15').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
     .catch(() => { deepLoading = false; });
 }
 const view = { lim: 5.5, M: null };
@@ -733,6 +733,28 @@ function drawCompass(az) {
   cctx.fillStyle = '#ffd36e'; cctx.beginPath(); cctx.moveTo(w / 2 - 5, h); cctx.lineTo(w / 2 + 5, h); cctx.lineTo(w / 2, h - 7); cctx.fill();
 }
 
+// ---- 太陽の注意：太陽（地平線より上）が画面に入ったら知らせる。カメラに重ねているときは赤く目立たせる ----
+// 出すのはすぐ、消すのは画面から外れて1.5秒たってから（出たり消えたりをくり返さないように）
+let sunWarnState = '', sunOutAt = 0;
+function updateSunWarn() {
+  let inView = false;
+  if (sunEnu && sunEnu[2] > -0.01) {   // 地平線より上（少しだけ余裕をみる）
+    const p = proj(sunEnu), m = 30;
+    inView = !!p && p[0] > -m && p[0] < W + m && p[1] > -m && p[1] < H + m;
+  }
+  const now = performance.now();
+  if (inView) sunOutAt = 0; else if (!sunOutAt) sunOutAt = now;
+  const want = inView || (sunWarnState && now - sunOutAt < 1500) ? (st.camera ? 'cam' : 'on') : '';
+  if (want === sunWarnState) return;
+  sunWarnState = want; const el = $('sunWarn');
+  if (!want) { el.classList.add('hide'); return; }
+  el.className = 'sunwarn' + (want === 'cam' ? ' cam' : '');
+  el.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.5" fill="currentColor"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg><span></span>';
+  el.querySelector('span').innerHTML = want === 'cam'
+    ? T('<b>カメラが太陽の方を向いています</b><br>画面の外の本物の太陽は、絶対に直接見ないでください', '<b>The camera is pointing toward the Sun</b><br>Never look directly at the real Sun')
+    : T('<b>太陽の方向です</b><br>本物の太陽は直接見ないでください（目を傷めます）', '<b>This is the direction of the Sun</b><br>Do not look directly at the real Sun — it damages your eyes');
+}
+
 // ---- 毎フレーム ----
 let lastWhere = '', lastBadge = '', lastDir = '';
 function frame() {
@@ -756,6 +778,8 @@ function frame() {
 
   const w = T(`${fmtLat(st.lat)} ${fmtLon(st.lon)}（${st.locSrc}）・ ${fmtTime(now)}${st.timeOffset ? '（' + fmtOffset(st.timeOffset) + '）' : '（いま）'}`, `${fmtLat(st.lat)} ${fmtLon(st.lon)} (${st.locSrc}) · ${fmtTime(now)}${st.timeOffset ? ' (' + fmtOffset(st.timeOffset) + ')' : ' (now)'}`);
   if (w !== lastWhere) { lastWhere = w; $('where').textContent = w; $('where').classList.toggle('shift', !!st.timeOffset); }
+
+  updateSunWarn();
 
   let b = '';
   const panelOpen = !$('sheet').classList.contains('hide') || !$('timePanel').classList.contains('hide') || !$('setPanel').classList.contains('hide') || !$('searchPanel').classList.contains('hide');
@@ -884,6 +908,17 @@ function setFigure(hit) {
     else figPhoto(box, hit.id, false);   // 太陽・惑星・有名な星雲など
   });
 }
+// 和名（日本の昔からの呼び名）。三つ星は3つとも同じ説明を出す
+const WAMEI_ALIAS = { 'star:ori_e': 'star:ori_d', 'star:ori_z': 'star:ori_d' };
+function wameiOf(kind, id) { const k = kind + ':' + id; return WAMEI[WAMEI_ALIAS[k] || k] || null; }
+function setWamei(hit) {
+  const box = $('sheetWamei'), w = wameiOf(hit.kind, hit.id);
+  box.textContent = ''; box.classList.toggle('hide', !w); if (!w) return;
+  const el = (cls, txt, tag = 'div') => { const e = document.createElement(tag); e.className = cls; e.textContent = txt; return e; };
+  const name = el('wn', LANG === 'en' ? w.en : w.name);
+  if (LANG !== 'en') name.append(el('wy', w.yomi, 'span'));
+  box.append(el('wl', T('和名（日本での昔からの呼び名）', 'Traditional Japanese name')), name, el('wt', T(w.ja, w.den)));
+}
 function seasonText(c) { return c.season === '南の空' ? T('日本からは見えにくい南の空の星座', 'A southern constellation, hard to see from Japan') : T(`見ごろは${c.season}の夜`, `Best seen on ${SEASON_EN[c.season] || c.season} evenings`); }
 
 function showInfo(hit) {
@@ -940,6 +975,7 @@ function showInfo(hit) {
   }
   st.selected = { kind: hit.kind, id: hit.id };
   $('sheetKind').textContent = kind; $('sheetTitle').textContent = title; $('sheetMeta').innerHTML = meta; $('sheetText').textContent = text;
+  setWamei(hit);
   closePanels(); $('sheet').classList.remove('hide'); $('sheet').scrollTop = 0;
   setFigure(hit);
 }
@@ -1189,6 +1225,9 @@ const READING = {
 };
 const SEARCH = [];
 function addSearch(kind, id, name, label, extra = '') {
+  const wk = kind + ':' + id, w = WAMEI[WAMEI_ALIAS[wk] || wk];
+  if (w) extra += ' ' + w.name + ' ' + w.yomi + ' ' + w.en;
+  if (WAMEI_EXTRA[wk]) extra += ' ' + WAMEI_EXTRA[wk];
   extra += ' ' + (NAME_JA[kind + ':' + id] || '') + ' ' + (kind === 'deep' && deepById[id].info.ja ? deepById[id].info.ja : '');
   SEARCH.push({ kind, id, name, label, key: normName(name + ' ' + name.replace(/座/g, 'ざ') + ' ' + (READING[id] || '') + ' ' + id + ' ' + extra) });
 }
@@ -1238,9 +1277,9 @@ function renderSearch() {
 function startSeek(s) {
   st.target = { kind: s.kind, id: s.id, name: s.name, seen: false };
   closePanels(); hideSheet();
-  $('seek').classList.remove('hide');
+  $('seek').classList.remove('hide'); document.body.classList.add('seeking');
 }
-function stopSeek() { st.target = null; $('seek').classList.add('hide'); }
+function stopSeek() { st.target = null; $('seek').classList.add('hide'); document.body.classList.remove('seeking'); }
 $('bSearch').addEventListener('click', () => {
   const open = $('searchPanel').classList.contains('hide'); closePanels(); hideSheet();
   if (open) { updateVvh(); $('searchPanel').classList.remove('hide'); $('bSearch').classList.add('on'); $('searchInput').value = ''; renderSearch(); $('searchInput').focus(); }

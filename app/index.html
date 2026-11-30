@@ -12,7 +12,7 @@
 <link rel="icon" href="icons/favicon-32.png?v=2026113001" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=2026113001">
 <meta name="apple-mobile-web-app-title" content="星空ビュー">
-<link rel="stylesheet" href="style.css?v=2026-11-30.14">
+<link rel="stylesheet" href="style.css?v=2026-11-30.15">
 </head>
 <body>
 <video id="cam" playsinline muted autoplay></video>
@@ -30,6 +30,7 @@
 
 <!-- 検索 -->
 <button class="sbtn" id="bSearch" aria-label="天体を探す"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg></button>
+<div class="sunwarn hide" id="sunWarn"></div>
 <div class="seek hide" id="seek"><span id="seekText"></span><button id="seekClose" aria-label="探すのをやめる">×</button></div>
 <div class="panel spanel hide" id="searchPanel">
   <div class="ptitle">天体を探す</div>
@@ -46,6 +47,7 @@
   <h2 id="sheetTitle"></h2>
   <div class="sfig" id="sheetFig"></div>
   <div class="meta" id="sheetMeta"></div>
+  <div class="wamei hide" id="sheetWamei"></div>
   <p id="sheetText"></p>
 </div>
 
@@ -74,6 +76,7 @@
       <li><b>探査機の位置</b>：NASA/JPL Horizons System（<a href="https://ssd.jpl.nasa.gov/horizons/" target="_blank" rel="noopener">ssd.jpl.nasa.gov/horizons</a>）のデータから計算</li>
       <li><b>惑星の位置</b>：JPL の近似軌道要素（E. M. Standish）から計算</li>
       <li><b>説明文・図</b>：このアプリ独自のもの（一般的な知識をもとに作成。数値はおおよそです）</li>
+      <li><b>和名と言い伝え</b>：このアプリ独自にまとめたもの（各地に伝わる呼び名についての一般的な知識をもとに作成。呼び名や話は地方によって違いがあります）</li>
       <li><b>写真</b>：Wikimedia Commons から縮小して使用</li>
     </ul>
     <div class="pcred" id="photoCredits"></div>
@@ -120,15 +123,16 @@
   </div>
 </div>
 
-<script src="sky.js?v=2026-11-30.14"></script>
-<script src="stars.js?v=2026-11-30.14"></script>
-<script src="stars-core.js?v=2026-11-30.14"></script>
-<script src="probes.js?v=2026-11-30.14"></script>
-<script src="deep.js?v=2026-11-30.14"></script>
-<script src="deep-info.js?v=2026-11-30.14"></script>
-<script src="deep-images.js?v=2026-11-30.14"></script>
-<script src="img/credits.js?v=2026-11-30.14"></script>
-<script src="i18n.js?v=2026-11-30.14"></script>
-<script src="app.js?v=2026-11-30.14"></script>
+<script src="sky.js?v=2026-11-30.15"></script>
+<script src="stars.js?v=2026-11-30.15"></script>
+<script src="stars-core.js?v=2026-11-30.15"></script>
+<script src="probes.js?v=2026-11-30.15"></script>
+<script src="deep.js?v=2026-11-30.15"></script>
+<script src="deep-info.js?v=2026-11-30.15"></script>
+<script src="deep-images.js?v=2026-11-30.15"></script>
+<script src="img/credits.js?v=2026-11-30.15"></script>
+<script src="wamei.js?v=2026-11-30.15"></script>
+<script src="i18n.js?v=2026-11-30.15"></script>
+<script src="app.js?v=2026-11-30.15"></script>
 </body>
 </html>

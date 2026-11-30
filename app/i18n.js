@@ -257,6 +257,7 @@ function applyStaticEnglish() {
     '<li><b>Spacecraft positions</b>: computed from NASA/JPL Horizons System data (<a href="https://ssd.jpl.nasa.gov/horizons/" target="_blank" rel="noopener">ssd.jpl.nasa.gov/horizons</a>)</li>',
     '<li><b>Planet positions</b>: computed from JPL approximate orbital elements (E. M. Standish)</li>',
     '<li><b>Descriptions & diagrams</b>: original to this app (written from general knowledge; figures are approximate)</li>',
+    '<li><b>Japanese star names and folklore</b>: compiled for this app from general knowledge of traditional names; names and stories vary by region</li>',
     '<li><b>Photos</b>: reduced-size images from Wikimedia Commons</li>',
   ].join('');
 }
