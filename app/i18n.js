@@ -263,6 +263,7 @@ function applyStaticEnglish() {
     '<li><b>Japanese star names and folklore</b>: compiled for this app from general knowledge of traditional names; names and stories vary by region</li>',
     '<li><b>Photos</b>: reduced-size images from Wikimedia Commons</li>',
   ].join('');
+  q('#copyr span').textContent = 'The program, screens, descriptions, diagrams and Japanese-name texts of this app are copyright tenfivetwo. Bundled data and photos remain under the terms of their own authors (see "Sources & licenses").';
 }
 
 applyStaticEnglish();

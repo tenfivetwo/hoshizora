@@ -141,6 +141,8 @@ body.camera #cam{display:block}
 .credits ul{margin:6px 0;padding-left:18px}
 .credits a{color:#ffd36e}
 .pcred div{margin:2px 0;opacity:.85}
+.copyr{margin:10px 0 2px;font-size:11px;line-height:1.6;opacity:.75}
+.copyr b{font-weight:600}
 @media (orientation: landscape) and (max-height: 560px) {
   .panel{max-height:calc(100vh - 70px)}
 }

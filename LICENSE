@@ -1,0 +1,34 @@
+Copyright (c) 2026 tenfivetwo
+
+星空ビュー（Hoshizora View）
+
+このアプリのうち、tenfivetwo が作った部分（プログラム・画面・説明文・図・
+和名と言い伝えの文）の著作権は tenfivetwo にあります。著作権は放棄していません。
+
+ただし、同梱しているデータ・写真は、それぞれの作者と条件に従います。
+- app/stars-core.js・app/stars-deep.json：HYG Database v4.1（David Nash）を
+  加工したもの。CC BY-SA 4.0
+- app/deep.js（星雲・銀河の位置と大きさ）：OpenNGC（Mattia Verga）を
+  加工したもの。CC BY-SA 4.0
+- 拡大したときの星雲・銀河の写真：Pan-STARRS1、Digitized Sky Survey
+  （CC BY-NC-SA、非営利のみ）
+- 説明の写真：Wikimedia Commons（NASA などのパブリックドメイン、
+  ESA の画像は CC BY-SA 3.0 IGO）。1枚ずつの出典は app/img/credits.js
+- 詳しくは README.md の「データと写真の出典」と、アプリの「出典・ライセンス」欄
+
+----
+
+The parts of this app created by tenfivetwo (program code, screens,
+descriptions, diagrams and texts on Japanese star names) are
+Copyright (c) 2026 tenfivetwo. Copyright is not waived.
+
+Bundled data and images remain under the terms set by their own authors:
+- app/stars-core.js and app/stars-deep.json are derived from the HYG
+  Database v4.1 (David Nash) and are licensed under CC BY-SA 4.0
+- app/deep.js (nebula and galaxy positions and sizes) is derived from
+  OpenNGC (Mattia Verga) and is licensed under CC BY-SA 4.0
+- Zoomed nebula and galaxy images: Pan-STARRS1 and the Digitized Sky Survey
+  (CC BY-NC-SA, non-commercial only)
+- Photos: Wikimedia Commons (public domain, mostly NASA; ESA image under
+  CC BY-SA 3.0 IGO). Per-image credits are in app/img/credits.js
+- See "データと写真の出典" in README.md and "Sources & licenses" in the app

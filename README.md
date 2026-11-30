@@ -61,6 +61,13 @@
 - iPhone は方角の扱いを確認していない
 - スマホの向きのセンサー・現在地・カメラは **https で開いたページでしか使えない**。パソコンの確認用サーバー（http）からスマホで開いても動かない
 
+## 著作権
+
+© 2026 tenfivetwo
+
+このアプリのプログラム・画面・説明文・図・和名と言い伝えの文の著作権は tenfivetwo にあります（著作権は放棄していません。詳しくは `LICENSE`）。
+ただし、同梱しているデータ・写真は、それぞれの作者と条件に従います（下の「データと写真の出典」を参照）。特に `app/stars-core.js`・`app/stars-deep.json`（HYG を加工したもの）と `app/deep.js`（OpenNGC を加工した星雲・銀河の位置と大きさ）は CC BY-SA 4.0 です。
+
 ## データと写真の出典
 
 - 星雲・銀河の位置と大きさ：OpenNGC（Mattia Verga, https://github.com/mattiaverga/OpenNGC ）CC BY-SA 4.0
