@@ -1,7 +1,7 @@
 'use strict';
 const tr = T;   // starFacts など T が別の意味で使われる場所用
 // 版の番号（公開する前に node tools/bump-version.mjs で上げる）
-const APP_VERSION = '2026-11-30.13';
+const APP_VERSION = '2026-11-30.14';
 // 星空ビュー（試作）本体
 const $ = id => document.getElementById(id);
 const cv = $('sky'), ctx = cv.getContext('2d');
@@ -67,7 +67,7 @@ let deep = null, deepLoading = false;
 function ensureDeep() {
   if (deep || deepLoading) return;
   deepLoading = true;
-  fetch('stars-deep.json?v=2026-11-30.13').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
+  fetch('stars-deep.json?v=2026-11-30.14').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
     .catch(() => { deepLoading = false; });
 }
 const view = { lim: 5.5, M: null };

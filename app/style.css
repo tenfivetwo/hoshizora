@@ -173,3 +173,6 @@ body.camera #cam{display:block}
   .pop{left:auto;right:calc(100% + 14px);bottom:auto;top:50%;transform:translateY(-50%);flex-direction:column}
   .paused-chip{bottom:auto;top:calc(env(safe-area-inset-top) + 86px)}
 }
+
+/* 注意画面の免責の一文 */
+.warn .disc{margin:0 0 16px;padding:9px 12px;border-radius:12px;border:1px solid rgba(255,181,71,.45);background:rgba(255,181,71,.08);font-size:12px;line-height:1.6;color:#ffe2b0}

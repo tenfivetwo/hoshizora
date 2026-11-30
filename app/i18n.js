@@ -228,6 +228,7 @@ function applyStaticEnglish() {
     'Do not enter restricted areas or private property',
   ];
   document.querySelectorAll('.warn li span').forEach((el, i) => { if (li[i]) el.innerHTML = li[i]; });
+  q('#disc').textContent = 'The author accepts no responsibility for any accident, injury or damage that occurs while using this app. Positions and information shown are approximate.';
   q('#goText').textContent = 'Please read carefully…';
   q('.warn .note').innerHTML = 'Uses your location and the phone\'s orientation (motion sensors).<br>The camera is used only when you tap “Camera”.';
   const btn = { bView: 'Display', bPause: 'Pause', bCons: 'Constellations', bNames: 'Star names', bCam: 'Camera', bTime: 'Time', bSet: 'Settings' };
