@@ -27,6 +27,21 @@ http.createServer(async (req, res) => {
     res.writeHead(200); return res.end('saved ' + name);
   }
 
+  // アイコンの ?v= を今の日付の番号に上げる（物探しカメラ・親子チャットと同じ方式。YYYYMMDD + 2桁の連番）
+  // アドレスが同じだと、iPhone の Safari やホーム画面のアプリが古いアイコンを使い続けるため。
+  // 書き換えるのはアイコンと manifest の ?v= だけ（css・js の版の番号は tools/bump-version.mjs が別に管理する）
+  if (req.method === 'POST' && p === '/__bump-icons') {
+    const d = new Date(), day = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+    const files = [join(root, 'index.html'), join(root, 'manifest.webmanifest')];
+    const re = /((?:manifest\.webmanifest|icon\.svg|icons\/[\w-]+\.png)\?v=)(\d+)/g;
+    let maxV = 0;
+    for (const f of files) for (const m of (await readFile(f, 'utf8')).matchAll(re)) maxV = Math.max(maxV, +m[2]);
+    const v = String(maxV).startsWith(day) ? String(maxV + 1) : day + '01';
+    for (const f of files) await writeFile(f, (await readFile(f, 'utf8')).replace(re, `$1${v}`));
+    console.log('アイコンの ?v= を上げました:', v);
+    res.writeHead(200); return res.end(v);
+  }
+
   let base = root;
   if (p.startsWith('/tools/')) { base = toolsDir; p = p.slice('/tools'.length); }
   if (p.endsWith('/')) p += 'index.html';

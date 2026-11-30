@@ -44,6 +44,9 @@ const log = t => document.getElementById('log').textContent += t + '\n';
     try { const res = await fetch('/__save-icon?name=' + encodeURIComponent(name), { method: 'POST', body: blob }); log(await res.text()); }
     catch (e) { log('保存できませんでした: ' + name); }
   }
+  // 書き出したら、index.html と manifest のアイコンの ?v= を上げる（ホーム画面のアイコンを確実に新しくするため）
+  try { const v = await (await fetch('/__bump-icons', { method: 'POST' })).text(); log('アイコンの ?v= を ' + v + ' に上げました'); }
+  catch (e) { log('?v= を上げられませんでした（手で上げてください）'); }
   log('おわり');
 })();
 </script>
