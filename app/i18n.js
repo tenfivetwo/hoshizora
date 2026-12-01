@@ -253,7 +253,8 @@ function applyStaticEnglish() {
   setFirstText(q('#setCard').closest('label'), ' Show tonight’s highlights when the app opens');
   q('#setIntro').textContent = 'Show the quick guide again';
   q('#setAdjust').textContent = 'Align heading and field of view with the camera';
-  q('#adjTip').textContent = '1) Match a bright star near the center using Heading, then 2) a star near the edge using FOV';
+  q('#adjTip').textContent = '1) Match a bright star near the center using Heading, then 2) a star near the edge using FOV. If you know where north is, point the phone at the northern horizon and tap the button below';
+  q('#adjNorth').textContent = 'I am facing north now (set this as north)';
   q('#adjOffLab').textContent = 'Head.'; q('#adjFovLab').textContent = 'FOV';
   q('#adjReset').textContent = 'Reset heading'; q('#adjDone').textContent = 'Done';
   q('#bTonight').setAttribute('aria-label', 'Highlights');

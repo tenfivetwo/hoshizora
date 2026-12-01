@@ -1,7 +1,7 @@
 'use strict';
 const tr = T;   // starFacts など T が別の意味で使われる場所用
 // 版の番号（公開する前に node tools/bump-version.mjs で上げる）
-const APP_VERSION = '2026-12-02.1';
+const APP_VERSION = '2026-12-02.2';
 // 星空ビュー（試作）本体
 const $ = id => document.getElementById(id);
 const cv = $('sky'), ctx = cv.getContext('2d');
@@ -68,7 +68,7 @@ let deep = null, deepLoading = false;
 function ensureDeep() {
   if (deep || deepLoading) return;
   deepLoading = true;
-  fetch('stars-deep.json?v=2026-12-02.1').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
+  fetch('stars-deep.json?v=2026-12-02.2').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
     .catch(() => { deepLoading = false; });
 }
 const view = { lim: 5.5, M: null };
@@ -1149,7 +1149,7 @@ setOffset(0);
 // 方角の補正・カメラの画角（次に開いたときも残す。設定と「カメラで合わせる」の両方から変えられる）
 const fmtDeg = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(Number.isInteger(v) ? 0 : 1) + '°';
 function setHeadingOffset(v, save = true) {
-  st.headingOffset = clamp(Math.round(v * 2) / 2, -45, 45);
+  st.headingOffset = Math.round((((v + 180) % 360 + 360) % 360 - 180) * 2) / 2;   // −180〜+180
   $('setOffset').value = st.headingOffset; $('adjOff').value = st.headingOffset;
   $('offVal').textContent = fmtDeg(st.headingOffset); $('adjOffVal').textContent = fmtDeg(st.headingOffset);
   if (save) try { localStorage.setItem('hoshizora.heading', st.headingOffset); } catch (e) { }
@@ -1186,6 +1186,15 @@ function endAdjust() {
 $('setAdjust').addEventListener('click', startAdjust);
 $('adjDone').addEventListener('click', endAdjust);
 $('adjReset').addEventListener('click', () => setHeadingOffset(0));
+// 「いま北を向いている」：コンパスアプリなどで北を確かめ、スマホをその方向（地平線）に向けて押す → いまの向きが北（0°）になるよう補正する
+$('adjNorth').addEventListener('click', () => {
+  if (st.sensor === 'drag' || st.sensor === 'none') { toast(T('向きのセンサーが使えないため、合わせられません', 'Motion sensors are not available')); return; }
+  const { az, alt } = azAlt(V.F);
+  if (Math.abs(alt) > 40) { toast(T('スマホを立てて、北の地平線の方へ向けてから押してください', 'Hold the phone upright, facing the northern horizon, then tap')); return; }
+  const before = st.headingOffset, d = ((az + 180) % 360 + 360) % 360 - 180;   // いまの向き（北から何度ずれているか）
+  setHeadingOffset(before - d);
+  toast(T(`いまの向きを北にしました（補正 ${fmtDeg(before)} → ${fmtDeg(st.headingOffset)}）`, `Set this direction as north (correction ${fmtDeg(before)} → ${fmtDeg(st.headingOffset)})`));
+});
 // 言語（切り替えたらページを読み込み直す）
 $('setLang').value = LANG;
 $('setLang').addEventListener('change', e => { try { localStorage.setItem('hoshizora.lang', e.target.value); } catch (err) { } location.reload(); });
@@ -1491,6 +1500,7 @@ function updateDiag() {
     `${T('画面の向き', 'View')}：${f(view)} (${T('高さ', 'alt')} ${Math.round(Math.asin(clamp(V.F[2], -1, 1)) * R2D)}°)`,
     `${T('ジャイロ側', 'Gyro')}：${f(rel)}  ${T('方位センサー側', 'Compass')}：${f(abs)}`,
     `${T('北のずれ補正', 'North offset')}：${sens.yaw == null ? '—' : (sens.yaw * R2D).toFixed(1) + '°'}`,
+    `${T('磁気の北のずれ（自動）', 'Declination (auto)')}：${st.decl.toFixed(1)}°  ${T('方角の補正（手で）', 'Manual heading correction')}：${fmtDeg(st.headingOffset)}`,
     walkDiag(),
     `${T('2秒間の左右の動き：画面', 'Sway in 2 s: view')} ${spread(diagHist.map(h => h.view)).toFixed(1)}° / ${T('方位センサー', 'compass')} ${spread(diagHist.map(h => h.abs)).toFixed(1)}°`,
   ].join('\n');
