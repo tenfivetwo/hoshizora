@@ -252,6 +252,10 @@ function applyStaticEnglish() {
   setFirstText(q('#setWalk').closest('label'), ' Dim the screen while walking');
   setFirstText(q('#setCard').closest('label'), ' Show tonight’s highlights when the app opens');
   q('#setIntro').textContent = 'Show the quick guide again';
+  q('#setAdjust').textContent = 'Align heading and field of view with the camera';
+  q('#adjTip').textContent = '1) Match a bright star near the center using Heading, then 2) a star near the edge using FOV';
+  q('#adjOffLab').textContent = 'Head.'; q('#adjFovLab').textContent = 'FOV';
+  q('#adjReset').textContent = 'Reset heading'; q('#adjDone').textContent = 'Done';
   q('#bTonight').setAttribute('aria-label', 'Highlights');
   const tabs = { tonight: 'Tonight', events: 'Coming up', log: 'My log' };
   document.querySelectorAll('#tonightPanel [data-tab]').forEach(b => { b.textContent = tabs[b.dataset.tab]; });

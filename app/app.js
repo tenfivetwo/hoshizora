@@ -1,7 +1,7 @@
 'use strict';
 const tr = T;   // starFacts など T が別の意味で使われる場所用
 // 版の番号（公開する前に node tools/bump-version.mjs で上げる）
-const APP_VERSION = '2026-12-01.2';
+const APP_VERSION = '2026-12-02.1';
 // 星空ビュー（試作）本体
 const $ = id => document.getElementById(id);
 const cv = $('sky'), ctx = cv.getContext('2d');
@@ -68,7 +68,7 @@ let deep = null, deepLoading = false;
 function ensureDeep() {
   if (deep || deepLoading) return;
   deepLoading = true;
-  fetch('stars-deep.json?v=2026-12-01.2').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
+  fetch('stars-deep.json?v=2026-12-02.1').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
     .catch(() => { deepLoading = false; });
 }
 const view = { lim: 5.5, M: null };
@@ -444,11 +444,14 @@ const picks = [];
 let segs = [];
 let sunP = null, moonP = null, sunEnu = null, moonEnu = null, moonInfo = null;
 
-let lastM = eqToEnuMatrix(0, 35);   // 説明で使う最新の変換行列
+let lastM = eqToEnuMatrix(0, 35);   // 説明で使う最新の変換行列（J2000 の向き → 地平の向き）
+let precM = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];   // 歳差（J2000 → その日）
 function draw(M, jd) {
   lastM = M;
   picks.length = 0; segs = [];
-  const sun = sunPosition(jd), moon = moonPosition(jd);
+  // 太陽と月の式はその日の向きで出るので、J2000 の向きにそろえる（M に歳差が入っているため）
+  const PT = transpose(precM), sun0 = sunPosition(jd), moon0 = moonPosition(jd);
+  const sun = { ...sun0, vec: mulMV(PT, sun0.vec) }, moon = { ...moon0, vec: mulMV(PT, moon0.vec) };
   sunEnu = mulMV(M, sun.vec); moonEnu = mulMV(M, moon.vec);
   const sunAlt = Math.asin(sunEnu[2]) * R2D;
   const day = sunAlt > -6;
@@ -771,7 +774,9 @@ function frame() {
   updateView(); setupProj();
   const now = st.paused ? st.pauseDate : new Date(Date.now() + st.timeOffset * 60000);   // 一時停止中は時刻も止める
   const jd = julianDay(now);
-  const M = eqToEnuMatrix(gmstDeg(jd) + st.lon, st.lat);
+  // 星・星雲・惑星などは2000年の位置（J2000）なので、歳差で今の空の向きに直してから地平の向きにする
+  precM = precessionMatrix(jd);
+  const M = mulMM(eqToEnuMatrix(gmstDeg(jd) + st.lon, st.lat), precM);
   const info = draw(M, jd);
 
   const { az, alt } = azAlt(V.F);
@@ -1141,11 +1146,50 @@ $('timeNow').addEventListener('click', () => setOffset(0));
 setOffset(0);
 
 // 設定
-$('setOffset').addEventListener('input', e => { st.headingOffset = +e.target.value; $('offVal').textContent = (st.headingOffset > 0 ? '+' : '') + st.headingOffset + '°'; });
+// 方角の補正・カメラの画角（次に開いたときも残す。設定と「カメラで合わせる」の両方から変えられる）
+const fmtDeg = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(Number.isInteger(v) ? 0 : 1) + '°';
+function setHeadingOffset(v, save = true) {
+  st.headingOffset = clamp(Math.round(v * 2) / 2, -45, 45);
+  $('setOffset').value = st.headingOffset; $('adjOff').value = st.headingOffset;
+  $('offVal').textContent = fmtDeg(st.headingOffset); $('adjOffVal').textContent = fmtDeg(st.headingOffset);
+  if (save) try { localStorage.setItem('hoshizora.heading', st.headingOffset); } catch (e) { }
+}
+function setCamFov(v, save = true) {
+  st.camFov = clamp(Math.round(v * 2) / 2, 35, 95);
+  $('setCamFov').value = st.camFov; $('adjFov').value = st.camFov;
+  $('camFovVal').textContent = st.camFov + '°'; $('adjFovVal').textContent = st.camFov + '°';
+  if (st.camera) showZoom();
+  if (save) try { localStorage.setItem('hoshizora.camfov', st.camFov); } catch (e) { }
+}
+try { const h = parseFloat(localStorage.getItem('hoshizora.heading')); if (isFinite(h)) setHeadingOffset(h, false); const f = parseFloat(localStorage.getItem('hoshizora.camfov')); if (isFinite(f)) setCamFov(f, false); } catch (e) { }
+$('setOffset').addEventListener('input', e => setHeadingOffset(+e.target.value));
+$('adjOff').addEventListener('input', e => setHeadingOffset(+e.target.value));
+$('adjFov').addEventListener('input', e => setCamFov(+e.target.value));
+document.querySelectorAll('#adjBar [data-adj]').forEach(b => b.addEventListener('click', () => {
+  if (b.dataset.adj === 'off') setHeadingOffset(st.headingOffset + +b.dataset.d); else setCamFov(st.camFov + +b.dataset.d);
+}));
+// カメラで方角と画角を合わせる：設定を閉じ、カメラの映像に星の名前を重ねて、下の小さな欄だけで合わせる
+let adjPrev = null;
+async function startAdjust() {
+  closePanels(); hideSheet(); if (st.target) stopSeek();
+  adjPrev = { names: st.showNames, cons: st.showCons, cam: st.camera };
+  st.showNames = true; updateViewButtons();
+  document.body.classList.add('adjusting'); $('adjBar').classList.remove('hide');
+  if (!st.camera) await startCamera();
+}
+function endAdjust() {
+  document.body.classList.remove('adjusting'); $('adjBar').classList.add('hide');
+  if (adjPrev) { st.showNames = adjPrev.names; st.showCons = adjPrev.cons; updateViewButtons(); if (!adjPrev.cam && st.camera) stopCamera(); }
+  adjPrev = null;
+  toast(T(`方角 ${fmtDeg(st.headingOffset)}・画角 ${st.camFov}° で残しました`, `Saved: heading ${fmtDeg(st.headingOffset)}, field of view ${st.camFov}°`));
+}
+$('setAdjust').addEventListener('click', startAdjust);
+$('adjDone').addEventListener('click', endAdjust);
+$('adjReset').addEventListener('click', () => setHeadingOffset(0));
 // 言語（切り替えたらページを読み込み直す）
 $('setLang').value = LANG;
 $('setLang').addEventListener('change', e => { try { localStorage.setItem('hoshizora.lang', e.target.value); } catch (err) { } location.reload(); });
-$('setCamFov').addEventListener('input', e => { st.camFov = +e.target.value; $('camFovVal').textContent = st.camFov + '°'; });
+$('setCamFov').addEventListener('input', e => setCamFov(+e.target.value));
 // 手ぶれ補正の強さ（次に開いたときも残す）
 try { const s = localStorage.getItem('hoshizora.stab'); if (STAB[s]) st.stab = s; } catch (e) { }
 $('setStab').value = st.stab;
@@ -1177,7 +1221,7 @@ async function startCamera() {
     camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
     const v = $('cam'); v.srcObject = camStream; await v.play().catch(() => { }); if (st.paused) v.pause();
     st.camera = true; document.body.classList.add('camera'); $('bCam').classList.add('on'); showZoom();
-    toast(T('カメラの映像に星を重ねています。<br>ずれるときは「設定」で画角と方角を合わせてください', 'Stars are overlaid on the camera view.<br>If they are misaligned, adjust the field of view and heading in Settings'));
+    if (!document.body.classList.contains('adjusting')) toast(T('カメラの映像に星を重ねています。<br>ずれるときは「設定」→「カメラで方角と画角を合わせる」', 'Stars are overlaid on the camera view.<br>If they are misaligned, use Settings → Align heading and field of view'));
   } catch (e) { toast(T('カメラを使えませんでした。', 'Could not use the camera.')); $('toast').append(document.createElement('br'), String(e.message || e.name || '')); }
 }
 function stopCamera() {

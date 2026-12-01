@@ -214,7 +214,10 @@ body.seeking .sunwarn{top:calc(env(safe-area-inset-top) + 114px)}
 .ttabs{display:flex;gap:6px;margin-bottom:8px}
 .ttabs button{flex:1;padding:8px 0;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:#fff;font-size:13px;font-family:inherit}
 .ttabs button.on{background:#ffd36e;color:#1a1530;border:none;font-weight:bold}
-.tpanel .sres{max-height:50vh}
+/* 右上の☆ボタン（上から122〜164px）より下に収める。中の一覧だけがスクロールする */
+.tpanel{display:flex;flex-direction:column;overflow:hidden;max-height:calc(var(--vvh, 100vh) - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 274px)}
+.tpanel .sres{max-height:none;flex:1 1 auto;min-height:0}
+.sbtn.on{z-index:8}
 .tpanel .sres button{align-items:flex-start}
 .tpanel .sres button.hot{border:1px solid #ff9a7a}
 .tdesc{font-size:11.5px;line-height:1.55;color:#cfd6ff;margin-top:3px;font-weight:normal}
@@ -251,7 +254,27 @@ body.seeking .sunwarn{top:calc(env(safe-area-inset-top) + 114px)}
 .ibtns button.primary{background:#ffd36e;color:#1a1530;border:none;font-weight:bold;flex:1.6}
 .ibtns button.hide{display:none}
 @media (orientation: landscape) and (max-height: 560px) {
-  .sbtn2{top:calc(env(safe-area-inset-top) + 92px)}
-  .tpanel .sres{max-height:calc(100vh - 200px)}
+  /* 横向き：右の縦のボタン列と重ならないよう、虫めがねの左どなりに置く */
+  .sbtn2{top:calc(env(safe-area-inset-top) + 10px);right:calc(env(safe-area-inset-right) + 66px)}
+  .tpanel{max-height:calc(var(--vvh, 100vh) - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 70px)}
   .tcard{left:auto;right:calc(env(safe-area-inset-right) + 10px);bottom:calc(env(safe-area-inset-bottom) + 74px);width:min(46vw,380px);margin:0}
+}
+
+/* カメラで方角と画角を合わせる：下のボタン列などを隠し、小さな欄だけにして背景（地平線・景色）を見せる */
+body.adjusting .bar, body.adjusting .where, body.adjusting .badge, body.adjusting .sbtn, body.adjusting .tcard, body.adjusting .zoom{display:none!important}
+.adjbar{position:fixed;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom) + 10px);z-index:9;max-width:460px;margin:0 auto;background:rgba(10,14,34,.72);border:1px solid rgba(255,211,110,.45);border-radius:16px;padding:8px 10px}
+.adjbar.hide{display:none}
+.adjtip{font-size:11px;line-height:1.5;opacity:.85;margin-bottom:4px}
+.adjrow{display:flex;align-items:center;gap:6px;margin:4px 0}
+.adjrow span{flex:none;width:2.6em;font-size:12.5px}
+.adjrow b{flex:none;width:3.4em;font-size:13px;color:#ffd36e;text-align:right}
+.adjrow input{flex:1;min-width:0}
+.adjrow button{flex:none;width:38px;height:34px;border-radius:10px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff;font-size:18px;padding:0}
+.adjbtns{display:flex;gap:8px;margin-top:6px}
+.adjbtns button{flex:1;height:38px;border-radius:19px;border:1px solid rgba(255,255,255,.22);background:none;color:#fff;font-size:13px;font-family:inherit}
+.adjbtns button.primary{background:#ffd36e;color:#1a1530;border:none;font-weight:bold;flex:1.4}
+.sbtnwide.adjgo{margin:0 0 8px;border-color:rgba(255,211,110,.6);color:#ffd36e}
+@media (orientation: landscape) and (max-height: 560px) {
+  .adjbar{left:auto;right:calc(env(safe-area-inset-right) + 10px);width:min(52vw,420px);margin:0;padding:6px 10px}
+  .adjtip{display:none}
 }

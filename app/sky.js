@@ -27,6 +27,17 @@ function eqToEnuMatrix(lstDeg, latDeg) {
   ];
 }
 
+// 歳差：2000年の星の位置（J2000）→ その日の空の向き（地球の首振りで1年に約0.014°ずつずれる。2026年で約0.36°）
+// IAU 1976 の式（Meeus『Astronomical Algorithms』21章）。v_その日 = P · v_J2000
+function precessionMatrix(jd) {
+  const T = (jd - 2451545) / 36525, a = x => x / 3600 * D2R;
+  const z0 = a(2306.2181 * T + 0.30188 * T * T + 0.017998 * T ** 3), z = a(2306.2181 * T + 1.09468 * T * T + 0.018203 * T ** 3), th = a(2004.3109 * T - 0.42665 * T * T - 0.041833 * T ** 3);
+  const cz0 = Math.cos(z0), sz0 = Math.sin(z0), cz = Math.cos(z), sz = Math.sin(z), ct = Math.cos(th), s = Math.sin(th);
+  return [[cz0 * ct * cz - sz0 * sz, -sz0 * ct * cz - cz0 * sz, -s * cz], [cz0 * ct * sz + sz0 * cz, -sz0 * ct * sz + cz0 * cz, -s * sz], [cz0 * s, -sz0 * s, ct]];
+}
+function mulMM(A, B) { return A.map(r => [0, 1, 2].map(j => r[0] * B[0][j] + r[1] * B[1][j] + r[2] * B[2][j])); }
+const transpose = A => [0, 1, 2].map(i => [A[0][i], A[1][i], A[2][i]]);
+
 function mulMV(M, v) {
   return [
     M[0][0] * v[0] + M[0][1] * v[1] + M[0][2] * v[2],

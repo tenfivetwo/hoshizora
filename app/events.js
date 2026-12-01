@@ -42,14 +42,17 @@ function sunPrecise(jd) {
 const sepDeg = (a, b) => Math.acos(clamp(dot(a, b), -1, 1)) * R2D;
 const jdOf = date => julianDay(date), dateOf = jd => new Date((jd - 2440587.5) * 86400000);
 // その時刻・その場所での高さ（度）。v は赤道座標の単位ベクトル
-function altAt(v, jd) { return azAlt(mulMV(eqToEnuMatrix(gmstDeg(jd) + st.lon, st.lat), v)).alt; }
-function azAltAt(v, jd) { return azAlt(mulMV(eqToEnuMatrix(gmstDeg(jd) + st.lon, st.lat), v)); }
+// （J2000 の向き → 歳差でその日の向き → 地平の向き。画面の星と同じ計算）
+const enuM = jd => mulMM(eqToEnuMatrix(gmstDeg(jd) + st.lon, st.lat), precessionMatrix(jd));
+function altAt(v, jd) { return azAlt(mulMV(enuM(jd), v)).alt; }
+function azAltAt(v, jd) { return azAlt(mulMV(enuM(jd), v)); }
 const sunAlt = jd => altAt(sunPrecise(jd).vec, jd);
 function planetVec(id, jd) { const e = helioPos('earth', jd); return geoFromHelio(helioPos(id, jd), e).vec; }
 // 地表（この場所）から見た月の向き（地球の中心から見るのと最大約1°ちがう）
 function moonTopo(jd) {
   const m = moonPrecise(jd), th = (gmstDeg(jd) + st.lon) * D2R, la = st.lat * D2R, R = 6378.14;
-  const o = [R * Math.cos(la) * Math.cos(th), R * Math.cos(la) * Math.sin(th), R * Math.sin(la) * 0.99665];
+  // 観測地の位置はその日の向きで出るので、月（J2000）にそろえる
+  const o = mulMV(transpose(precessionMatrix(jd)), [R * Math.cos(la) * Math.cos(th), R * Math.cos(la) * Math.sin(th), R * Math.sin(la) * 0.99665]);
   const p = [m.vec[0] * m.dist - o[0], m.vec[1] * m.dist - o[1], m.vec[2] * m.dist - o[2]], d = Math.hypot(...p);
   return { vec: [p[0] / d, p[1] / d, p[2] / d], dist: d };
 }
