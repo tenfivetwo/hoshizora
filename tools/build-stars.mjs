@@ -42,7 +42,14 @@ function parseCsvLine(line) {
 
 const lines = (await readFile(src, 'utf8')).split(/\r?\n/);
 const head = parseCsvLine(lines[0]); const col = n => head.indexOf(n);
-const I = { id: col('id'), ra: col('ra'), dec: col('dec'), mag: col('mag'), ci: col('ci'), dist: col('dist'), con: col('con'), proper: col('proper') };
+const I = { id: col('id'), ra: col('ra'), dec: col('dec'), mag: col('mag'), ci: col('ci'), dist: col('dist'), con: col('con'), proper: col('proper'), bayer: col('bayer'), flam: col('flam'), hip: col('hip'), hd: col('hd') };
+// 星の呼び名：バイエル名（ギリシャ文字。「Alp-1」→「α¹」）、なければフラムスティード番号（「61」）
+const GREEK = { Alp: 'α', Bet: 'β', Gam: 'γ', Del: 'δ', Eps: 'ε', Zet: 'ζ', Eta: 'η', The: 'θ', Iot: 'ι', Kap: 'κ', Lam: 'λ', Mu: 'μ', Nu: 'ν', Xi: 'ξ', Omi: 'ο', Pi: 'π', Rho: 'ρ', Sig: 'σ', Tau: 'τ', Ups: 'υ', Phi: 'φ', Chi: 'χ', Psi: 'ψ', Ome: 'ω' };
+const SUP = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+function desOf(bayer, flam) {
+  if (bayer) { const [g, n] = bayer.split('-'); if (!GREEK[g]) throw new Error('知らないバイエル名: ' + bayer); return GREEK[g] + (n ? [...n].map(d => SUP[+d]).join('') : ''); }
+  return flam ? String(+flam) : '';
+}
 const core = [], deep = [];
 for (let i = 1; i < lines.length; i++) {
   if (!lines[i]) continue;
@@ -59,12 +66,16 @@ for (let i = 1; i < lines.length; i++) {
     dist: distPc > 0 && distPc < 100000 ? Math.round(distPc * 3.26156) : 0, // 光年（不明は 0）
     con: Math.max(0, CON_LIST.indexOf(f[I.con])),
     proper: f[I.proper],
+    des: desOf(f[I.bayer], f[I.flam]),
+    cat: f[I.hip] ? +f[I.hip] : f[I.hd] ? -f[I.hd] : 0,   // HIP 番号（なければ HD 番号を負の数で）
   };
   (mag <= CORE_MAG ? core : deep).push(s);
 }
 core.sort((a, b) => a.mag - b.mag);
 deep.sort((a, b) => a.mag - b.mag);
-const pack = arr => ({ n: arr.length, ra: arr.map(s => s.ra), dec: arr.map(s => s.dec), mag: arr.map(s => s.mag), ci: arr.map(s => s.ci), dist: arr.map(s => s.dist), con: arr.map(s => s.con) });
+// des 呼び名（バイエル名・フラムスティード番号）は、ある星だけを { 番号: 呼び名 } で持つ。cat は HIP（負なら HD）の番号
+const desMap = arr => Object.fromEntries(arr.map((s, k) => [k, s.des]).filter(([, d]) => d));
+const pack = arr => ({ n: arr.length, ra: arr.map(s => s.ra), dec: arr.map(s => s.dec), mag: arr.map(s => s.mag), ci: arr.map(s => s.ci), dist: arr.map(s => s.dist), con: arr.map(s => s.con), des: desMap(arr), cat: arr.map(s => s.cat) });
 
 // 手で入れた明るい星（stars.js）と HYG を照らし合わせる
 const ctx = {}; vm.createContext(ctx);
@@ -84,7 +95,7 @@ for (const [id, ra, dec, mag, , name] of ctx.STARS_) {
 await writeFile(join(appDir, 'stars-core.js'),
   `// 星のデータ（6.5等まで）。tools/build-stars.mjs が作る。手で直さない\n` +
   `// 出典: HYG Database v4.1（David Nash, https://github.com/astronexus/HYG-Database）CC BY-SA 4.0\n` +
-  `// 単位: ra 時×1万 / dec 度×千 / mag 等×100 / ci 色指数×100（999 は不明）/ dist 光年（0 は不明）/ con 星座の番号\n` +
+  `// 単位: ra 時×1万 / dec 度×千 / mag 等×100 / ci 色指数×100（999 は不明）/ dist 光年（0 は不明）/ con 星座の番号 / des 呼び名（バイエル名・フラムスティード番号）/ cat HIP 番号（負は HD 番号）\n` +
   `const CON_LIST = ${JSON.stringify(CON_LIST)};\nconst CON_JA = ${JSON.stringify(CON_JA)};\n` +
   `const STAR_LINK = ${JSON.stringify(link)};\nconst CORE = ${JSON.stringify(pack(core))};\n`);
 await writeFile(join(appDir, 'stars-deep.json'), JSON.stringify(pack(deep)));

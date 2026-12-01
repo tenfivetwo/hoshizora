@@ -1,7 +1,7 @@
 'use strict';
 const tr = T;   // starFacts など T が別の意味で使われる場所用
 // 版の番号（公開する前に node tools/bump-version.mjs で上げる）
-const APP_VERSION = '2026-12-02.2';
+const APP_VERSION = '2026-12-02.3';
 // 星空ビュー（試作）本体
 const $ = id => document.getElementById(id);
 const cv = $('sky'), ctx = cv.getContext('2d');
@@ -42,7 +42,7 @@ function unpackStars(P) {
     v[i * 3] = e[0]; v[i * 3 + 1] = e[1]; v[i * 3 + 2] = e[2];
     mag[i] = P.mag[i] / 100; col[i] = P.ci[i] === 999 ? '255,255,255' : bvColor(P.ci[i] / 100);
   }
-  return { n, v, mag, col, ci: P.ci, dist: P.dist, con: P.con };
+  return { n, v, mag, col, ci: P.ci, dist: P.dist, con: P.con, des: P.des || {}, cat: P.cat || [] };
 }
 // 空を区画に分けておき、見えている区画の星だけを調べる
 function buildCells(S) {
@@ -68,7 +68,7 @@ let deep = null, deepLoading = false;
 function ensureDeep() {
   if (deep || deepLoading) return;
   deepLoading = true;
-  fetch('stars-deep.json?v=2026-12-02.2').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
+  fetch('stars-deep.json?v=2026-12-02.3').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
     .catch(() => { deepLoading = false; });
 }
 const view = { lim: 5.5, M: null };
@@ -97,8 +97,16 @@ function starFacts(S, k) {
   const ci = S.ci[k] === 999 ? null : S.ci[k] / 100;
   const T = ci == null ? null : Math.round(4600 * (1 / (0.92 * ci + 1.7) + 1 / (0.92 * ci + 0.62)) / 100) * 100;
   const colorName = T == null ? '' : T > 10000 ? tr('青白い', 'blue-white') : T > 7500 ? tr('白い', 'white') : T > 6000 ? tr('黄色みがかった白', 'yellowish-white') : T > 5200 ? tr('黄色い', 'yellow') : T > 3700 ? tr('オレンジ色の', 'orange') : tr('赤い', 'red');
-  return { mag: S.mag[k], ci, T, colorName, distLy: S.dist[k] || null, con: conName(CON_LIST[S.con[k]]) };
+  return { mag: S.mag[k], ci, T, colorName, distLy: S.dist[k] || null, con: conName(CON_LIST[S.con[k]]), des: starDes(S, k), catNo: starCat(S, k) };
 }
+// 星の呼び名：バイエル名「オリオン座ε星」・フラムスティード番号「はくちょう座61番星」（英語は「ε Ori」「61 Cyg」）。なければ null
+function starDes(S, k) {
+  const d = S.des[k]; if (!d) return null;
+  const ab = CON_LIST[S.con[k]], ja = CON_JA[ab] || ab;
+  return /^\d/.test(d) ? tr(`${ja}${d}番星`, `${d} ${ab}`) : tr(`${ja}${d}星`, `${d} ${ab}`);
+}
+// カタログの番号：HIP（ヒッパルコス星表）、なければ HD（ヘンリー・ドレイパー星表）
+function starCat(S, k) { const c = S.cat[k]; return c > 0 ? 'HIP ' + c : c < 0 ? 'HD ' + (-c) : null; }
 const consOf = {};
 CONSTELLATIONS.forEach(c => {
   const ids = new Set();
@@ -934,19 +942,24 @@ function setWamei(hit) {
 }
 function seasonText(c) { return c.season === '南の空' ? T('日本からは見えにくい南の空の星座', 'A southern constellation, hard to see from Japan') : T(`見ごろは${c.season}の夜`, `Best seen on ${SEASON_EN[c.season] || c.season} evenings`); }
 
+// 見出しに出していない呼び名（バイエル名・カタログの番号）を、説明に1行で足す
+function desLine(f, title) {
+  const xs = [f.des, f.catNo].filter(x => x && x !== title);
+  return xs.length ? '<br>' + T('呼び名：', 'Designation: ') + xs.join(T('・', ' · ')) : '';
+}
 function showInfo(hit) {
   let kind = '', title = '', meta = '', text = '';
   if (hit.kind === 'star' && hit.id.startsWith('ple_')) hit = { kind: 'deep', id: 'M45' };
   if (hit.kind === 'star') {
     const s = starById[hit.id], c = consOf[hit.id], f = s.core != null ? starFacts(core, s.core) : null;
     kind = c ? T(c.name + 'の星', 'Star in ' + c.name) : T('恒星', 'Star');
-    title = s.name || (c ? T(c.name + 'の星', 'Star in ' + c.name) : T('名前のない星', 'Unnamed star'));
-    meta = `${T('明るさ', 'Magnitude')} ${s.mag.toFixed(1)}${T('等', '')}${f ? factsText(f) : ''}<br>${where(s.enu)}`;
+    title = s.name || (f && (f.des || f.catNo)) || (c ? T(c.name + 'の星', 'Star in ' + c.name) : T('名前のない星', 'Unnamed star'));
+    meta = `${T('明るさ', 'Magnitude')} ${s.mag.toFixed(1)}${T('等', '')}${f ? factsText(f) : ''}${f ? desLine(f, title) : ''}<br>${where(s.enu)}`;
     text = STAR_INFO[hit.id] || (c ? T(`${c.name}をつくる星のひとつです。${c.desc}`, `One of the stars of ${c.name}. ${c.desc}`) : '');
   } else if (hit.kind === 'cstar' || hit.kind === 'dstar') {
     const S = hit.kind === 'cstar' ? core : deep, k = hit.id, f = starFacts(S, k);
-    kind = T('恒星', 'Star'); title = T(`${f.con}の星`, `Star in ${f.con}`);
-    meta = `${T('明るさ', 'Magnitude')} ${f.mag.toFixed(1)}${T('等', '')}${factsText(f)}<br>${where(mulMV(lastM, [S.v[k * 3], S.v[k * 3 + 1], S.v[k * 3 + 2]]))}`;
+    kind = T(`${f.con}の星`, `Star in ${f.con}`); title = f.des || f.catNo || T(`${f.con}の星（呼び名なし）`, `Star in ${f.con} (no designation)`);
+    meta = `${T('明るさ', 'Magnitude')} ${f.mag.toFixed(1)}${T('等', '')}${factsText(f)}${desLine(f, title)}<br>${where(mulMV(lastM, [S.v[k * 3], S.v[k * 3 + 1], S.v[k * 3 + 2]]))}`;
     text = f.mag > 6 ? T('肉眼では見えない暗さの星です。双眼鏡や望遠鏡なら見えます。', 'Too faint for the naked eye, but visible in binoculars or a telescope.') : f.mag > 4.5 ? T('空の暗い場所なら肉眼で見える星です。', 'Visible to the naked eye under dark skies.') : '';
     text += T('（データ: HYG Database）', ' (Data: HYG Database)');
   } else if (hit.kind === 'cons') {
