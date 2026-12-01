@@ -250,6 +250,15 @@ function applyStaticEnglish() {
   setFirstText(q('#setCamFov').closest('label').querySelector('span'), 'Camera field of view ');
   setFirstText(q('#setDiag').closest('label'), ' Show sensor details (for troubleshooting)');
   setFirstText(q('#setWalk').closest('label'), ' Dim the screen while walking');
+  setFirstText(q('#setCard').closest('label'), ' Show tonight’s highlights when the app opens');
+  q('#setIntro').textContent = 'Show the quick guide again';
+  q('#bTonight').setAttribute('aria-label', 'Highlights');
+  const tabs = { tonight: 'Tonight', events: 'Coming up', log: 'My log' };
+  document.querySelectorAll('#tonightPanel [data-tab]').forEach(b => { b.textContent = tabs[b.dataset.tab]; });
+  q('#tcTitle').textContent = 'Tonight’s highlights';
+  q('#tcMore').textContent = 'More (upcoming events · my log)';
+  q('#tcClose').setAttribute('aria-label', 'Close');
+  q('#introSkip').textContent = 'Skip';
   q('#walkTitle').textContent = 'You seem to be walking';
   q('#walkText').innerHTML = 'Please stop before you look.<br>The screen returns when you stand still';
   q('.credits summary').textContent = 'Sources & licenses';
@@ -259,6 +268,8 @@ function applyStaticEnglish() {
     '<li><b>Nebula & galaxy images when zoomed</b>: Pan-STARRS1 (PS1 Science Consortium / MAST, STScI); southern sky and bright nebulae from the Digitized Sky Survey (STScI/NASA, <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA</a>, non-commercial only). Cutouts via CDS hips2fits</li>',
     '<li><b>Spacecraft positions</b>: computed from NASA/JPL Horizons System data (<a href="https://ssd.jpl.nasa.gov/horizons/" target="_blank" rel="noopener">ssd.jpl.nasa.gov/horizons</a>)</li>',
     '<li><b>Planet positions</b>: computed from JPL approximate orbital elements (E. M. Standish)</li>',
+    '<li><b>Magnetic declination (heading correction)</b>: computed from the World Magnetic Model 2025 (NOAA NCEI / British Geological Survey, <a href="https://www.ncei.noaa.gov/products/world-magnetic-model" target="_blank" rel="noopener">source</a>)</li>',
+    '<li><b>Eclipses and lunar conjunctions</b>: computed from the lunar theory in J. Meeus, Astronomical Algorithms (main terms). Times are approximate</li>',
     '<li><b>Descriptions & diagrams</b>: original to this app (written from general knowledge; figures are approximate)</li>',
     '<li><b>Japanese star names and folklore</b>: compiled for this app from general knowledge of traditional names; names and stories vary by region</li>',
     '<li><b>Photos</b>: reduced-size images from Wikimedia Commons</li>',

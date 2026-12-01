@@ -208,3 +208,50 @@ body.seeking .sunwarn{top:calc(env(safe-area-inset-top) + 114px)}
 .walkveil svg{width:52px;height:52px;color:#ffb547}
 .walkveil b{font-size:18px}
 .walkveil span{font-size:13px;line-height:1.6}
+
+/* 見どころ（今夜・これから・記録） */
+.sbtn2{top:calc(env(safe-area-inset-top) + 122px)}
+.ttabs{display:flex;gap:6px;margin-bottom:8px}
+.ttabs button{flex:1;padding:8px 0;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:#fff;font-size:13px;font-family:inherit}
+.ttabs button.on{background:#ffd36e;color:#1a1530;border:none;font-weight:bold}
+.tpanel .sres{max-height:50vh}
+.tpanel .sres button{align-items:flex-start}
+.tpanel .sres button.hot{border:1px solid #ff9a7a}
+.tdesc{font-size:11.5px;line-height:1.55;color:#cfd6ff;margin-top:3px;font-weight:normal}
+.tnote{font-size:11.5px;opacity:.75;padding:2px 2px 4px;line-height:1.5}
+.tstats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:6px}
+.tstats div{background:rgba(255,255,255,.06);border-radius:10px;padding:8px 4px;text-align:center}
+.tstats b{font-size:18px;color:#ffd36e}
+.tstats span{font-size:11px;opacity:.7;margin-left:2px}
+.tstats i{display:block;font-style:normal;font-size:10.5px;opacity:.8;margin-top:2px}
+.tcard{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 98px);z-index:6;max-width:420px;margin:0 auto;background:rgba(14,18,42,.92);border:1px solid rgba(255,211,110,.45);border-radius:16px;padding:10px 12px;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+.tcard.hide{display:none}
+.tchead{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:#ffd36e}
+.tchead button{border:none;background:none;color:#fff;font-size:20px;opacity:.7;width:30px;height:30px;padding:0}
+.tclist{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.tclist button{padding:7px 11px;border-radius:14px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;font-size:13px;font-family:inherit}
+.tcmore{width:100%;border:none;background:none;color:#9cc7ff;font-size:11.5px;padding:4px 0 0;font-family:inherit}
+.sheet .seen{margin-top:10px;width:100%;padding:9px 0;border-radius:12px;border:1px solid rgba(255,211,110,.6);background:rgba(255,211,110,.08);color:#ffd36e;font-size:13.5px;font-family:inherit}
+.sheet .seen.on{background:#ffd36e;color:#1a1530;border:none;font-weight:bold}
+.sheet .seen.hide{display:none}
+.sbtnwide{display:block;width:100%;margin-top:8px;padding:9px 0;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:#fff;font-size:12.5px;font-family:inherit}
+/* はじめての案内 */
+.intro{position:fixed;inset:0;z-index:19;background:rgba(3,6,18,.86);display:flex;align-items:center;justify-content:center;padding:20px}
+.intro.hide{display:none}
+.ibox{width:100%;max-width:360px;background:rgba(18,24,56,.97);border:1px solid rgba(255,255,255,.15);border-radius:20px;padding:22px 20px 16px;text-align:center}
+.iicon{width:76px;height:76px;margin:0 auto 10px;color:#ffd36e}
+.iicon svg{width:100%;height:100%}
+.ibox h2{font-size:18px;margin:0 0 8px}
+.ibox p{font-size:13.5px;line-height:1.7;margin:0 0 14px;opacity:.92}
+.idots{display:flex;justify-content:center;gap:6px;margin-bottom:14px}
+.idots i{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.25)}
+.idots i.on{background:#ffd36e}
+.ibtns{display:flex;gap:8px}
+.ibtns button{flex:1;height:44px;border-radius:22px;border:1px solid rgba(255,255,255,.2);background:none;color:#fff;font-size:14px;font-family:inherit}
+.ibtns button.primary{background:#ffd36e;color:#1a1530;border:none;font-weight:bold;flex:1.6}
+.ibtns button.hide{display:none}
+@media (orientation: landscape) and (max-height: 560px) {
+  .sbtn2{top:calc(env(safe-area-inset-top) + 92px)}
+  .tpanel .sres{max-height:calc(100vh - 200px)}
+  .tcard{left:auto;right:calc(env(safe-area-inset-right) + 10px);bottom:calc(env(safe-area-inset-bottom) + 74px);width:min(46vw,380px);margin:0}
+}

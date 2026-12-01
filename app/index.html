@@ -12,7 +12,7 @@
 <link rel="icon" href="icons/favicon-32.png?v=2026113001" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=2026113001">
 <meta name="apple-mobile-web-app-title" content="星空ビュー">
-<link rel="stylesheet" href="style.css?v=2026-12-01.1">
+<link rel="stylesheet" href="style.css?v=2026-12-01.2">
 </head>
 <body>
 <video id="cam" playsinline muted autoplay></video>
@@ -30,6 +30,17 @@
 
 <!-- 検索 -->
 <button class="sbtn" id="bSearch" aria-label="天体を探す"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg></button>
+<!-- 見どころ（今夜・これから・記録） -->
+<button class="sbtn sbtn2" id="bTonight" aria-label="見どころ"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z"/></svg></button>
+<div class="panel spanel tpanel hide" id="tonightPanel">
+  <div class="ttabs"><button data-tab="tonight" class="on">今夜</button><button data-tab="events">これから</button><button data-tab="log">記録</button></div>
+  <div class="sres" id="tnBody"></div>
+</div>
+<div class="tcard hide" id="tonightCard">
+  <div class="tchead"><b id="tcTitle">今夜の見どころ</b><button id="tcClose" aria-label="閉じる">×</button></div>
+  <div class="tclist" id="tcList"></div>
+  <button class="tcmore" id="tcMore">もっと見る（これからの天文現象・記録）</button>
+</div>
 <div class="sunwarn hide" id="sunWarn"></div>
 <div class="seek hide" id="seek"><span id="seekText"></span><button id="seekClose" aria-label="探すのをやめる">×</button></div>
 <div class="panel spanel hide" id="searchPanel">
@@ -49,6 +60,7 @@
   <div class="meta" id="sheetMeta"></div>
   <div class="wamei hide" id="sheetWamei"></div>
   <p id="sheetText"></p>
+  <button class="seen hide" id="sheetSeen"></button>
 </div>
 
 <!-- 時間 -->
@@ -65,8 +77,10 @@
   <label class="srow"><span>方角の補正 <b id="offVal">0°</b></span><input type="range" id="setOffset" min="-45" max="45" step="1" value="0"></label>
   <label class="srow"><span>手ぶれ補正</span><select id="setStab"><option value="weak">弱（動きにすぐついていく）</option><option value="mid" selected>中（おすすめ）</option><option value="strong">強（止めて見るとき向き）</option></select></label>
   <label class="srow"><span>カメラの画角 <b id="camFovVal">65°</b></span><input type="range" id="setCamFov" min="35" max="95" step="1" value="65"></label>
+  <label class="chk"><input type="checkbox" id="setCard" checked> 開いたときに「今夜の見どころ」を出す</label>
   <label class="chk"><input type="checkbox" id="setWalk" checked> 歩いているときは画面を暗くする</label>
   <label class="chk"><input type="checkbox" id="setDiag"> センサーの様子を表示（不具合の調査用）</label>
+  <button class="sbtnwide" id="setIntro">使い方をもう一度見る</button>
   <div class="sinfo" id="setInfo"></div>
   <details class="credits">
     <summary>出典・ライセンス</summary>
@@ -76,6 +90,8 @@
       <li><b>拡大したときの星雲・銀河の写真</b>：Pan-STARRS1（PS1 Science Consortium／MAST, STScI）、南の空は Digitized Sky Survey（STScI/NASA、<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/deed.ja" target="_blank" rel="noopener">CC BY-NC-SA</a>、非営利のみ）。切り出しは CDS（ストラスブール天文データセンター）の hips2fits</li>
       <li><b>探査機の位置</b>：NASA/JPL Horizons System（<a href="https://ssd.jpl.nasa.gov/horizons/" target="_blank" rel="noopener">ssd.jpl.nasa.gov/horizons</a>）のデータから計算</li>
       <li><b>惑星の位置</b>：JPL の近似軌道要素（E. M. Standish）から計算</li>
+      <li><b>磁気の北のずれ（方角の補正）</b>：World Magnetic Model 2025（NOAA NCEI・British Geological Survey、<a href="https://www.ncei.noaa.gov/products/world-magnetic-model" target="_blank" rel="noopener">配布元</a>）から計算</li>
+      <li><b>月食・日食・月の接近</b>：J. Meeus『Astronomical Algorithms』の月の式（主な項）から計算。時刻は目安です</li>
       <li><b>説明文・図</b>：このアプリ独自のもの（一般的な知識をもとに作成。数値はおおよそです）</li>
       <li><b>和名と言い伝え</b>：このアプリ独自にまとめたもの（各地に伝わる呼び名についての一般的な知識をもとに作成。呼び名や話は地方によって違いがあります）</li>
       <li><b>写真</b>：Wikimedia Commons から縮小して使用</li>
@@ -108,6 +124,17 @@
 <!-- 歩いているときは画面を暗くする（立ち止まると戻る） -->
 <div class="walkveil hide" id="walkVeil"><div class="wv"><svg viewBox="0 0 64 64" fill="currentColor"><circle cx="36" cy="9" r="6"/><path d="M33 18c-3 0-5 2-6 4l-6 12 5 3 4-8 2 10-8 18 6 3 8-17 6 9v12h6V49l-7-12-1-9 3 5h10v-6h-7l-6-9c-1-2-3-3-5-3z"/></svg><b id="walkTitle">歩いているようです</b><span id="walkText">立ち止まって見てください。<br>止まると元に戻ります</span></div></div>
 
+<!-- はじめて使う人への案内（最初の1回だけ） -->
+<div class="intro hide" id="intro">
+  <div class="ibox">
+    <div class="iicon" id="introIcon"></div>
+    <h2 id="introTitle"></h2>
+    <p id="introText"></p>
+    <div class="idots" id="introDots"></div>
+    <div class="ibtns"><button id="introSkip">とばす</button><button class="primary" id="introNext">次へ</button></div>
+  </div>
+</div>
+
 <!-- 起動時の注意（毎回） -->
 <div class="warn" id="warn">
   <div class="winner">
@@ -127,16 +154,18 @@
   </div>
 </div>
 
-<script src="sky.js?v=2026-12-01.1"></script>
-<script src="stars.js?v=2026-12-01.1"></script>
-<script src="stars-core.js?v=2026-12-01.1"></script>
-<script src="probes.js?v=2026-12-01.1"></script>
-<script src="deep.js?v=2026-12-01.1"></script>
-<script src="deep-info.js?v=2026-12-01.1"></script>
-<script src="deep-images.js?v=2026-12-01.1"></script>
-<script src="img/credits.js?v=2026-12-01.1"></script>
-<script src="wamei.js?v=2026-12-01.1"></script>
-<script src="i18n.js?v=2026-12-01.1"></script>
-<script src="app.js?v=2026-12-01.1"></script>
+<script src="sky.js?v=2026-12-01.2"></script>
+<script src="wmm.js?v=2026-12-01.2"></script>
+<script src="stars.js?v=2026-12-01.2"></script>
+<script src="stars-core.js?v=2026-12-01.2"></script>
+<script src="probes.js?v=2026-12-01.2"></script>
+<script src="deep.js?v=2026-12-01.2"></script>
+<script src="deep-info.js?v=2026-12-01.2"></script>
+<script src="deep-images.js?v=2026-12-01.2"></script>
+<script src="img/credits.js?v=2026-12-01.2"></script>
+<script src="wamei.js?v=2026-12-01.2"></script>
+<script src="i18n.js?v=2026-12-01.2"></script>
+<script src="app.js?v=2026-12-01.2"></script>
+<script src="events.js?v=2026-12-01.2"></script>
 </body>
 </html>

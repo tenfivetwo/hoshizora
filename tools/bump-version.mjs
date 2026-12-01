@@ -20,4 +20,9 @@ js = js.replace(/fetch\('stars-deep\.json(\?v=[^']*)?'/g, `fetch('stars-deep.jso
 // このアプリのファイル（css・js）だけに ?v= を付ける。アイコンと manifest は別の番号（?v=1）のまま
 html = html.replace(/(href|src)="((?:img\/)?[\w.-]+\.(?:css|js))(\?v=[^"]*)?"/g, `$1="$2?v=${next}"`);
 await writeFile(appJs, js); await writeFile(indexHtml, html);
+// 電波がなくても開ける仕組み（sw.js）の版もそろえる（版が変わると、アプリ本体を取り直す）
+const swJs = join(app, 'sw.js');
+let sw = await readFile(swJs, 'utf8');
+if (!/const VERSION = '[^']*';/.test(sw)) throw new Error('sw.js に VERSION が見つかりません');
+await writeFile(swJs, sw.replace(/const VERSION = '[^']*';/, `const VERSION = '${next}';`));
 console.log('版:', m ? `${m[1]}.${m[2]}` : '(なし)', '→', next);

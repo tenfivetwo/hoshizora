@@ -1,7 +1,7 @@
 'use strict';
 const tr = T;   // starFacts など T が別の意味で使われる場所用
 // 版の番号（公開する前に node tools/bump-version.mjs で上げる）
-const APP_VERSION = '2026-12-01.1';
+const APP_VERSION = '2026-12-01.2';
 // 星空ビュー（試作）本体
 const $ = id => document.getElementById(id);
 const cv = $('sky'), ctx = cv.getContext('2d');
@@ -15,6 +15,7 @@ const st = {
   fov: BASEFOV,           // 縦の視野（度）
   showCons: false, showNames: false, camera: false,
   headingOffset: 0, camFov: 65, stab: 'mid',
+  decl: 0,                // 磁気の北と真北のずれ（度、東が＋）。現在地から世界磁気モデルで計算する
   sensor: 'none',         // none / abs（北が分かる）/ ios / rel（北が分からない）/ drag（センサーなし）
   drag: { az: 135, alt: 30 },
   selected: null,         // { kind, id }
@@ -67,7 +68,7 @@ let deep = null, deepLoading = false;
 function ensureDeep() {
   if (deep || deepLoading) return;
   deepLoading = true;
-  fetch('stars-deep.json?v=2026-12-01.1').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
+  fetch('stars-deep.json?v=2026-12-01.2').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
     .catch(() => { deepLoading = false; });
 }
 const view = { lim: 5.5, M: null };
@@ -283,7 +284,9 @@ function fuse(now, fromAbs) {
   else if (relOk) { mode = 'rel'; view = sens.rel; }     // 北が分からない
   else return;
   st.sensor = mode;
-  target = rotView(view, st.headingOffset * D2R);
+  // 方位センサー（Android の方位・iPhone の方位）は磁気の北が基準。現在地の偏角で真北に直す（日本では西へ約6〜10°）。
+  // 北が分からないモード（rel）は方位を使っていないので直さない
+  target = rotView(view, (st.headingOffset + (mode === 'rel' ? 0 : st.decl)) * D2R);
 }
 
 // 3つの角度で受け取る方式
@@ -983,6 +986,7 @@ function showInfo(hit) {
   st.selected = { kind: hit.kind, id: hit.id };
   $('sheetKind').textContent = kind; $('sheetTitle').textContent = title; $('sheetMeta').innerHTML = meta; $('sheetText').textContent = text;
   setWamei(hit);
+  if (typeof onSheetShown === 'function') onSheetShown(hit);   // 「見た！」の記録ボタン（events.js）
   closePanels(); $('sheet').classList.remove('hide'); $('sheet').scrollTop = 0;
   setFigure(hit);
 }
@@ -1146,10 +1150,11 @@ $('setCamFov').addEventListener('input', e => { st.camFov = +e.target.value; $('
 try { const s = localStorage.getItem('hoshizora.stab'); if (STAB[s]) st.stab = s; } catch (e) { }
 $('setStab').value = st.stab;
 $('setStab').addEventListener('change', e => { st.stab = e.target.value; try { localStorage.setItem('hoshizora.stab', st.stab); } catch (err) { } });
+function declText() { const d = st.decl, a = Math.abs(d).toFixed(1); return Math.abs(d) < 0.05 ? T('なし', 'none') : d < 0 ? T(`西に${a}°`, `${a}° W`) : T(`東に${a}°`, `${a}° E`); }
 function updateSetInfo() {
   const sensor = { fused: (qs.on ? T('回転で受け取る・', 'quaternion · ') : T('角度で受け取る・', 'angles · ')) + T('ジャイロ＋方位の補正（北のずれ ', 'gyro + compass correction (offset ') + (sens.yaw == null ? '—' : Math.round(sens.yaw * R2D) + '°') + T('）', ')'), abs: T('方位センサーのみ', 'compass only'), rel: T('北が分からないモード（補正で合わせてください）', 'north unknown (use heading correction)'), drag: T('センサーなし（ドラッグで見回す）', 'no sensor (drag to look around)'), none: T('確認中', 'checking') }[st.sensor] + (sens.ios ? ' · iPhone' : '');
   $('setInfo').textContent = T(`版：${APP_VERSION}
-向き：${sensor}\n場所：${fmtLat(st.lat)} ${fmtLon(st.lon)}（${st.locSrc}）\n星のデータ：${core.n.toLocaleString()}個（6.5等まで）＋拡大時 ${deep ? deep.n.toLocaleString() + "個" : "約7万5千個"}（9等まで）`, `Version: ${APP_VERSION}\nOrientation: ${sensor}\nLocation: ${fmtLat(st.lat)} ${fmtLon(st.lon)} (${st.locSrc})\nStars: ${core.n.toLocaleString('en')} (to mag 6.5) + ${deep ? deep.n.toLocaleString('en') : 'about 75,000'} when zoomed (to mag 9)`);
+向き：${sensor}\n磁気の北のずれ：${declText()}（自動で補正）\n場所：${fmtLat(st.lat)} ${fmtLon(st.lon)}（${st.locSrc}）\n星のデータ：${core.n.toLocaleString()}個（6.5等まで）＋拡大時 ${deep ? deep.n.toLocaleString() + "個" : "約7万5千個"}（9等まで）`, `Version: ${APP_VERSION}\nOrientation: ${sensor}\nMagnetic declination: ${declText()} (corrected automatically)\nLocation: ${fmtLat(st.lat)} ${fmtLon(st.lon)} (${st.locSrc})\nStars: ${core.n.toLocaleString('en')} (to mag 6.5) + ${deep ? deep.n.toLocaleString('en') : 'about 75,000'} when zoomed (to mag 9)`);
 }
 // 写真の出典の一覧（設定の「出典・ライセンス」）
 const PHOTO_NAME = LANG === 'en' ? { moon: 'Moon surface', sun: 'Sun', mercury: 'Mercury', venus: 'Venus', mars: 'Mars', jupiter: 'Jupiter', saturn: 'Saturn', uranus: 'Uranus', neptune: 'Neptune', m45: 'Pleiades', m42: 'Orion Nebula', m31: 'Andromeda Galaxy', magellan: 'Magellanic Clouds', voyager: 'Voyager', pioneer: 'Pioneer', newhorizons: 'New Horizons', parker: 'Parker Solar Probe', solarorbiter: 'Solar Orbiter' } : { moon: '月の表面', sun: '太陽', mercury: '水星', venus: '金星', mars: '火星', jupiter: '木星', saturn: '土星', uranus: '天王星', neptune: '海王星', m45: 'すばる', m42: 'オリオン大星雲', m31: 'アンドロメダ銀河', magellan: '大・小マゼラン雲', voyager: 'ボイジャー', pioneer: 'パイオニア', newhorizons: 'ニュー・ホライズンズ', parker: 'パーカー・ソーラー・プローブ', solarorbiter: 'ソーラー・オービター' };
@@ -1185,10 +1190,12 @@ let toastTimer = null;
 function toast(html) { const t = $('toast'); t.innerHTML = html; t.classList.remove('hide'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('hide'), 4200); }
 
 // 現在地
+function updateDecl() { try { st.decl = magDeclination(st.lat, st.lon, new Date()); } catch (e) { st.decl = 0; } }
+updateDecl();
 function getLocation() {
   if (!navigator.geolocation) { toast(T('現在地が取れないため、東京の空で表示しています', 'Location unavailable — showing the sky from Tokyo')); return; }
   navigator.geolocation.getCurrentPosition(p => {
-    st.lat = p.coords.latitude; st.lon = p.coords.longitude; st.locSrc = 'GPS';
+    st.lat = p.coords.latitude; st.lon = p.coords.longitude; st.locSrc = 'GPS'; updateDecl();
   }, () => { st.locSrc = T('仮：東京', 'default: Tokyo'); toast(T('現在地が取れないため、東京の空で表示しています', 'Location unavailable — showing the sky from Tokyo')); },
   { enableHighAccuracy: false, timeout: 15000, maximumAge: 600000 });
 }
@@ -1313,6 +1320,7 @@ function targetVec(t) {
     case 'deep': return mulMV(lastM, deepById[t.id].v);
     case 'sun': return sunEnu;
     case 'moon': return moonEnu;
+    case 'radiant': return st.extraTarget ? mulMV(lastM, st.extraTarget.v) : null;   // 流星群の放射点（events.js）
   }
   return null;
 }
@@ -1410,6 +1418,11 @@ function drawTarget() {
 
 updateVvh();
 requestAnimationFrame(frame);
+
+// ---- 電波がなくても開けるようにする（sw.js）。パソコンの確認用サーバーでは、直したファイルがすぐ見えるよう使わない（?sw=1 で試せる） ----
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || /[?&]sw=1/.test(location.search))) {
+  navigator.serviceWorker.register('sw.js').catch(() => { });
+}
 
 // ---- センサーの様子（不具合の調査用。設定で表示する） ----
 const diagHist = [];
