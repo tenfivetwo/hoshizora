@@ -12,7 +12,7 @@
 <link rel="icon" href="icons/favicon-32.png?v=2026113001" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=2026113001">
 <meta name="apple-mobile-web-app-title" content="星空ビュー">
-<link rel="stylesheet" href="style.css?v=2026-12-02.4">
+<link rel="stylesheet" href="style.css?v=2026-12-02.5">
 </head>
 <body>
 <video id="cam" playsinline muted autoplay></video>
@@ -32,6 +32,7 @@
 <button class="sbtn" id="bSearch" aria-label="天体を探す"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg></button>
 <!-- 見どころ（今夜・これから・記録） -->
 <button class="sbtn sbtn2" id="bTonight" aria-label="見どころ"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z"/></svg></button>
+<button class="sbtn sbtn3" id="bShot" aria-label="画面を画像で保存"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 6"/><circle cx="16" cy="9" r="1.5"/></svg></button>
 <div class="panel spanel tpanel hide" id="tonightPanel">
   <div class="ttabs"><button data-tab="tonight" class="on">今夜</button><button data-tab="events">これから</button><button data-tab="log">記録</button></div>
   <div class="sres" id="tnBody"></div>
@@ -93,6 +94,8 @@
       <li><b>惑星の位置</b>：JPL の近似軌道要素（E. M. Standish）から計算</li>
       <li><b>磁気の北のずれ（方角の補正）</b>：World Magnetic Model 2025（NOAA NCEI・British Geological Survey、<a href="https://www.ncei.noaa.gov/products/world-magnetic-model" target="_blank" rel="noopener">配布元</a>）から計算</li>
       <li><b>月食・日食・月の接近</b>：J. Meeus『Astronomical Algorithms』の月の式（主な項）から計算。時刻は目安です</li>
+      <li><b>木星の衛星・土星の環</b>：J. Meeus『Astronomical Algorithms』の簡易法と、IAU の自転軸の向きから計算</li>
+      <li><b>地平線近くの浮き上がり（大気差）</b>：Sæmundsson の式で補正（気温10℃・1気圧の目安）</li>
       <li><b>説明文・図</b>：このアプリ独自のもの（一般的な知識をもとに作成。数値はおおよそです）</li>
       <li><b>和名と言い伝え</b>：このアプリ独自にまとめたもの（各地に伝わる呼び名についての一般的な知識をもとに作成。呼び名や話は地方によって違いがあります）</li>
       <li><b>写真</b>：Wikimedia Commons から縮小して使用</li>
@@ -163,18 +166,18 @@
   </div>
 </div>
 
-<script src="sky.js?v=2026-12-02.4"></script>
-<script src="wmm.js?v=2026-12-02.4"></script>
-<script src="stars.js?v=2026-12-02.4"></script>
-<script src="stars-core.js?v=2026-12-02.4"></script>
-<script src="probes.js?v=2026-12-02.4"></script>
-<script src="deep.js?v=2026-12-02.4"></script>
-<script src="deep-info.js?v=2026-12-02.4"></script>
-<script src="deep-images.js?v=2026-12-02.4"></script>
-<script src="img/credits.js?v=2026-12-02.4"></script>
-<script src="wamei.js?v=2026-12-02.4"></script>
-<script src="i18n.js?v=2026-12-02.4"></script>
-<script src="app.js?v=2026-12-02.4"></script>
-<script src="events.js?v=2026-12-02.4"></script>
+<script src="sky.js?v=2026-12-02.5"></script>
+<script src="wmm.js?v=2026-12-02.5"></script>
+<script src="stars.js?v=2026-12-02.5"></script>
+<script src="stars-core.js?v=2026-12-02.5"></script>
+<script src="probes.js?v=2026-12-02.5"></script>
+<script src="deep.js?v=2026-12-02.5"></script>
+<script src="deep-info.js?v=2026-12-02.5"></script>
+<script src="deep-images.js?v=2026-12-02.5"></script>
+<script src="img/credits.js?v=2026-12-02.5"></script>
+<script src="wamei.js?v=2026-12-02.5"></script>
+<script src="i18n.js?v=2026-12-02.5"></script>
+<script src="app.js?v=2026-12-02.5"></script>
+<script src="events.js?v=2026-12-02.5"></script>
 </body>
 </html>

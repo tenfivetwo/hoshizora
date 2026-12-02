@@ -197,3 +197,35 @@ function probeHelio(id, jd) {
   }
   return null;
 }
+
+// ---- 木星のガリレオ衛星（J. Meeus『Astronomical Algorithms』44章の簡易法。ずれは木星の半径の数分の1ほど） ----
+// 衛星ごとに X（木星の赤道半径を1、西が＋）、Y（木星の自転軸の北が＋）、behind（木星の向こう側）を返す
+function galileanMoons(jd) {
+  const s = x => Math.sin(x * D2R), c = x => Math.cos(x * D2R);
+  const d = jd - 2451545.0;
+  const V = 172.74 + 0.00111588 * d, M = 357.529 + 0.9856003 * d;
+  const N = 20.020 + 0.0830853 * d + 0.329 * s(V), J = 66.115 + 0.9025179 * d - 0.329 * s(V);
+  const A = 1.915 * s(M) + 0.020 * s(2 * M), B = 5.555 * s(N) + 0.168 * s(2 * N);
+  const K = J + A - B;
+  const R = 1.00014 - 0.01671 * c(M) - 0.00014 * c(2 * M);
+  const r = 5.20872 - 0.25208 * c(N) - 0.00611 * c(2 * N);
+  const D = Math.sqrt(r * r + R * R - 2 * r * R * c(K));
+  const psi = Math.asin(R / D * s(K)) * R2D;
+  const t = d - D / 173;   // 光が届くまでの時間の分だけ前
+  const u = [163.8069 + 203.4058646 * t, 358.4140 + 101.2916335 * t, 5.7176 + 50.2345180 * t, 224.8092 + 21.4879800 * t].map(x => x + psi - B);
+  const G = 331.18 + 50.310482 * t, H = 87.45 + 21.569231 * t;
+  const rr = [5.9057 - 0.0244 * c(2 * (u[0] - u[1])), 9.3966 - 0.0882 * c(2 * (u[1] - u[2])), 14.9883 - 0.0216 * c(G), 26.3627 - 0.1939 * c(H)];
+  const du = [0.473 * s(2 * (u[0] - u[1])), 1.065 * s(2 * (u[1] - u[2])), 0.165 * s(G), 0.843 * s(H)];
+  const lam = 34.35 + 0.083091 * d + 0.329 * s(V) + B;
+  const Ds = 3.12 * s(lam + 42.8);
+  const De = Ds - 2.22 * s(psi) * c(lam + 22) - 1.30 * (r - D) / D * s(lam - 100.5);
+  return u.map((x, i) => { const ui = x + du[i]; return { X: rr[i] * s(ui), Y: -rr[i] * c(ui) * s(De), behind: c(ui) < 0 }; });
+}
+// 自転軸（環）の北極の向き（J2000 赤道座標。IAU の値）
+const POLE_JUPITER = eqVec(268.0566 / 15, 64.4953), POLE_SATURN = eqVec(40.589 / 15, 83.537);
+const AU_KM = 149597870.7;
+// 惑星の向き u の場所での、自転軸の北（n）と西（w）の空の上での向き
+function planetAxes(u, pole) {
+  const k = dot(pole, u), n = norm([pole[0] - k * u[0], pole[1] - k * u[1], pole[2] - k * u[2]]);
+  return { n, w: cross(u, n), sinB: -k };   // sinB：惑星から見た地球の緯度（＋なら北側から見ている）
+}

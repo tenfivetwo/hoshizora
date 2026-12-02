@@ -350,8 +350,46 @@ function renderTab() {
       const [kind, ...rest] = k.split(':'), id = rest.join(':'), h = { kind, id };
       box.append(row(nameForHit(h), '', fmtDay(new Date(LOG[k].t)), () => { closePanels(); showInfo(h); }));
     });
+    // 書き出し・読み込み（機種変更やブラウザのデータを消すときのため）
+    const io = document.createElement('div'); io.className = 'logio';
+    const bOut = document.createElement('button'); bOut.textContent = T('記録を書き出す', 'Export log');
+    const bIn = document.createElement('button'); bIn.textContent = T('記録を読み込む', 'Import log');
+    bOut.disabled = !keys.length;
+    bOut.addEventListener('click', exportLog); bIn.addEventListener('click', () => logFile.click());
+    io.append(bOut, bIn); box.append(io);
+    note(T('書き出したファイルは、新しいスマホで「記録を読み込む」から戻せます。ファイルには見た日時と、だいたいの場所（約1km単位）が入ります', 'Restore the file on a new phone with “Import log”. The file contains when you saw each object and roughly where (to about 1 km)'));
   }
 }
+
+// ---- 記録の書き出し・読み込み ----
+// 形式：{ app: 'hoshizora', type: 'log', version: 1, exported: 日時, log: { 'deep:M42': { t, lat, lon }, ... } }
+function exportLog() {
+  const data = { app: 'hoshizora', type: 'log', version: 1, exported: new Date().toISOString(), log: LOG };
+  const d = new Date(), name = `hoshizora-log-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}.json`;
+  saveOrShare(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }), name, T('星空ビューの記録', 'Hoshizora View log'));
+}
+const LOG_KEY_RE = /^(star|planet|moon|deep|cons|ast):[A-Za-z0-9_\-]{1,40}$/;
+function importLog(text) {
+  let data; try { data = JSON.parse(text); } catch (e) { data = null; }
+  if (!data || data.app !== 'hoshizora' || data.type !== 'log' || typeof data.log !== 'object' || !data.log) { toast(T('星空ビューの記録のファイルではないようです', 'This does not look like a Hoshizora View log file')); return; }
+  let added = 0, skipped = 0;
+  for (const [k, r] of Object.entries(data.log)) {
+    const t = r && typeof r.t === 'string' ? new Date(r.t) : null;
+    if (!LOG_KEY_RE.test(k) || !t || isNaN(t)) { skipped++; continue; }
+    const rec = { t: t.toISOString(), lat: Number.isFinite(+r.lat) ? +(+r.lat).toFixed(2) : 0, lon: Number.isFinite(+r.lon) ? +(+r.lon).toFixed(2) : 0 };
+    if (!LOG[k]) { LOG[k] = rec; added++; }
+    else if (rec.t < LOG[k].t) LOG[k] = rec;   // 両方にあるときは、早く見たほうを残す
+  }
+  saveLog(); if (tab === 'log') renderTab();
+  toast(T(`記録を読み込みました（新しく ${added} 件${skipped ? `、読めなかったもの ${skipped} 件` : ''}）`, `Log imported (${added} new${skipped ? `, ${skipped} skipped` : ''})`));
+}
+const logFile = document.createElement('input');
+logFile.type = 'file'; logFile.accept = '.json,application/json'; logFile.style.display = 'none'; document.body.append(logFile);
+logFile.addEventListener('change', () => {
+  const f = logFile.files[0]; logFile.value = ''; if (!f) return;
+  if (f.size > 2e6) { toast(T('ファイルが大きすぎます', 'File is too large')); return; }
+  f.text().then(importLog).catch(() => toast(T('ファイルを読めませんでした', 'Could not read the file')));
+});
 
 // ---- 起動したときの「今夜の見どころ」の小さなカード ----
 let cardOn = true;

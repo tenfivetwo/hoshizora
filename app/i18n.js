@@ -258,6 +258,7 @@ function applyStaticEnglish() {
   q('#adjOffLab').textContent = 'Head.'; q('#adjFovLab').textContent = 'FOV';
   q('#adjReset').textContent = 'Reset heading'; q('#adjDone').textContent = 'Done';
   q('#bTonight').setAttribute('aria-label', 'Highlights');
+  q('#bShot').setAttribute('aria-label', 'Save the screen as an image');
   const tabs = { tonight: 'Tonight', events: 'Coming up', log: 'My log' };
   document.querySelectorAll('#tonightPanel [data-tab]').forEach(b => { b.textContent = tabs[b.dataset.tab]; });
   q('#tcTitle').textContent = 'Tonight’s highlights';
@@ -275,6 +276,8 @@ function applyStaticEnglish() {
     '<li><b>Planet positions</b>: computed from JPL approximate orbital elements (E. M. Standish)</li>',
     '<li><b>Magnetic declination (heading correction)</b>: computed from the World Magnetic Model 2025 (NOAA NCEI / British Geological Survey, <a href="https://www.ncei.noaa.gov/products/world-magnetic-model" target="_blank" rel="noopener">source</a>)</li>',
     '<li><b>Eclipses and lunar conjunctions</b>: computed from the lunar theory in J. Meeus, Astronomical Algorithms (main terms). Times are approximate</li>',
+    '<li><b>Jupiter’s moons and Saturn’s rings</b>: computed with the simplified method in J. Meeus, Astronomical Algorithms, and the IAU rotation-axis directions</li>',
+    '<li><b>Atmospheric refraction near the horizon</b>: corrected with Sæmundsson’s formula (assuming 10 °C and 1 atm)</li>',
     '<li><b>Descriptions & diagrams</b>: original to this app (written from general knowledge; figures are approximate)</li>',
     '<li><b>Japanese star names and folklore</b>: compiled for this app from general knowledge of traditional names; names and stories vary by region</li>',
     '<li><b>Photos</b>: reduced-size images from Wikimedia Commons</li>',

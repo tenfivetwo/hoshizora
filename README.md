@@ -14,7 +14,8 @@
 - 拡大すると、星雲・星団・銀河が写真の形で見える（メシエ天体・コールドウェル天体など230個）
 - カメラの映像に星を重ねる。方角と画角はカメラを見ながら合わせられる
 - 今夜の見どころ、これからの天文現象（月食・日食・惑星の接近・流星群など）
-- 見た天体の記録（このスマホの中だけに保存）
+- 見た天体の記録（このスマホの中だけに保存。ファイルに書き出して、別のスマホへ移せる）
+- 拡大すると木星の4つの衛星と土星の環（その日の並び・傾き）。いまの画面を画像で保存・共有
 - 天体の検索、時間を動かす、日本語・英語の切り替え
 
 ## 安全のために
@@ -40,6 +41,7 @@
 - 惑星の位置：JPL の近似軌道要素（E. M. Standish, "Keplerian Elements for Approximate Positions of the Major Planets"）から計算
 - 磁気の北のずれ（方角の補正）：World Magnetic Model 2025（NOAA NCEI / British Geological Survey）から計算
 - 月食・日食・月の接近：J. Meeus『Astronomical Algorithms』の月の式（主な項）から計算
+- 木星の衛星・土星の環：J. Meeus『Astronomical Algorithms』の簡易法と、IAU の自転軸の向きから計算
 
 ---
 

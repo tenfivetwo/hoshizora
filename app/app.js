@@ -1,14 +1,14 @@
 'use strict';
 const tr = T;   // starFacts など T が別の意味で使われる場所用
 // 版の番号（公開する前に node tools/bump-version.mjs で上げる）
-const APP_VERSION = '2026-12-02.4';
+const APP_VERSION = '2026-12-02.5';
 // 星空ビュー（試作）本体
 const $ = id => document.getElementById(id);
 const cv = $('sky'), ctx = cv.getContext('2d');
 const cc = $('compass'), cctx = cc.getContext('2d');
 let W = 0, H = 0, DPR = 1;
 
-const BASEFOV = 60, MINFOV = 2, MAXFOV = 120;   // 拡大は ×30（視野2°）まで
+const BASEFOV = 60, MINFOV = 1, MAXFOV = 120;   // 拡大は ×60（視野1°）まで（木星の衛星が離れて見えるように。2026-12-02 に ×30 から広げた）
 const st = {
   lat: 35.68, lon: 139.77, locSrc: T('仮：東京', 'default: Tokyo'),
   timeOffset: 0,          // 分
@@ -68,7 +68,7 @@ let deep = null, deepLoading = false;
 function ensureDeep() {
   if (deep || deepLoading) return;
   deepLoading = true;
-  fetch('stars-deep.json?v=2026-12-02.4').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
+  fetch('stars-deep.json?v=2026-12-02.5').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
     .catch(() => { deepLoading = false; });
 }
 const view = { lim: 5.5, M: null };
@@ -430,7 +430,23 @@ function setupProj() {
   K = (H / 2) / (gnomonic ? Math.tan(h) : Math.tan(h / 2));
   pxPerRad = gnomonic ? K : K / 2;
 }
-function proj(v) {
+// 大気の浮き上がり（大気差）：地平線近くの天体は、空気で実際より高く見える（地平線で約0.5°、高さ10°で約0.09°）。
+//  Sæmundsson の式（本当の高さ h から、浮き上がりの量を分で出す。気温10℃・1気圧の目安）。地平線より下は −1° の値から −3° にかけて 0 へ。
+function refrDeg(h) {
+  if (h > 89) return 0;
+  const hh = Math.max(h, -1), R = 1.02 / Math.tan((hh + 10.3 / (hh + 5.11)) * D2R) / 60;
+  return h >= -1 ? R : R * clamp((h + 3) / 2, 0, 1);
+}
+function refr(v) {
+  if (v[2] > 0.95) return v;   // 高さ72°より上は 0.3分未満なので省く
+  const h = Math.asin(clamp(v[2], -1, 1)) * R2D, R = refrDeg(h); if (!R) return v;
+  const hz = Math.hypot(v[0], v[1]); if (hz < 1e-9) return v;
+  const h2 = (h + R) * D2R, c = Math.cos(h2) / hz;
+  return [v[0] * c, v[1] * c, Math.sin(h2)];
+}
+// 天体は大気の浮き上がりを入れて、地平線・方角は入れずに（projRaw）画面の位置へ
+function proj(v) { return projRaw(refr(v)); }
+function projRaw(v) {
   const x = dot(v, V.R), y = dot(v, V.U), f = dot(v, V.F);
   let u, w;
   if (gnomonic) { if (f < 0.02) return null; u = x / f; w = y / f; }
@@ -660,12 +676,19 @@ function draw(M, jd) {
     const g = geoFromHelio(helioPos(pl.id, jd), earthH);
     pl.enu = mulMV(M, g.vec); pl.dist = g.dist; pl.p = proj(pl.enu);
     if (!onScreen(pl.p, 30)) continue;
-    const [x, y] = pl.p, r = pl.r * Math.min(1.6, Math.pow(zoom, 0.25));
+    const [x, y] = pl.p;
+    let r = pl.r * Math.min(1.6, Math.pow(zoom, 0.25));
+    // 木星の衛星を出すときは、衛星が隠れないよう木星を見かけの大きさに近づける（最小2.5ピクセル）
+    if (pl.id === 'jupiter' && 26 * 71492 / AU_KM / g.dist * pxPerRad >= 18) r = Math.max(2.5, Math.min(r, 71492 / AU_KM / g.dist * pxPerRad * 1.6));
+    // 土星の環：その日の傾きと向きで。奥の半分は本体の前に、手前の半分は本体のあとに描く
+    const ring = pl.id === 'saturn' ? saturnRing(g.vec, g.dist, M, pl.p, r) : null;
+    if (ring) ring.draw(false, pl.col);
     const gr = ctx.createRadialGradient(x, y, 0, x, y, r * 3.2);
     gr.addColorStop(0, `rgba(${pl.col},.55)`); gr.addColorStop(1, `rgba(${pl.col},0)`);
     ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, y, r * 3.2, 0, 7); ctx.fill();
     ctx.fillStyle = `rgb(${pl.col})`; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
-    if (pl.id === 'saturn') { ctx.strokeStyle = `rgba(${pl.col},.9)`; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.ellipse(x, y, r * 2.1, r * 0.7, -0.35, 0, 7); ctx.stroke(); }
+    if (ring) ring.draw(true, pl.col);
+    if (pl.id === 'jupiter') drawJupiterMoons(jd, g.vec, g.dist, M, pl.p);
     ctx.font = `bold 12px ${FONT}`; ctx.fillStyle = `rgb(${pl.col})`; ctx.fillText(pl.name, x + r + 6, y + 4);
     picks.push({ kind: 'planet', id: pl.id, x, y, r: r + 6, pri: 2.5 });
   }
@@ -696,6 +719,56 @@ function draw(M, jd) {
   return { day, sunAlt };
 }
 
+// 惑星の近くの点（u から、空の上で dir の向きに ang ラジアン）の画面の位置
+const nearPoint = (M, u, dir, ang) => proj(mulMV(M, norm([u[0] + dir[0] * ang, u[1] + dir[1] * ang, u[2] + dir[2] * ang])));
+// 木星の4つの衛星（イオ・エウロパ・ガニメデ・カリスト）。拡大して離れて見えるときだけ描く
+const JMOON_NAME = () => [T('イオ', 'Io'), T('エウロパ', 'Europa'), T('ガニメデ', 'Ganymede'), T('カリスト', 'Callisto')];
+function drawJupiterMoons(jd, u, dist, M, p) {
+  const ar = 71492 / AU_KM / dist;            // 木星の赤道半径の見かけの大きさ（ラジアン）
+  const spread = 26 * ar * pxPerRad;          // カリストのいちばん離れたときの画面の距離
+  if (spread < 18) return;
+  const { n, w } = planetAxes(u, POLE_JUPITER), names = JMOON_NAME();
+  ctx.save(); ctx.font = `10.5px ${FONT}`;
+  const pts = [];
+  galileanMoons(jd).forEach((m, i) => {
+    if (m.behind && Math.hypot(m.X, m.Y / 0.935) < 1) return;   // 木星の向こうに隠れている
+    const off = [m.X * w[0] + m.Y * n[0], m.X * w[1] + m.Y * n[1], m.X * w[2] + m.Y * n[2]];
+    const q = nearPoint(M, u, norm(off), Math.hypot(m.X, m.Y) * ar); if (!q) return;
+    ctx.fillStyle = '#f3ead6'; ctx.beginPath(); ctx.arc(q[0], q[1], spread > 60 ? 2.2 : 1.6, 0, 7); ctx.fill();
+    if (spread > 90) pts.push({ q, name: names[i] });
+  });
+  // 名前：重なるときは、あとの衛星の名前を上下に逃がし、それでも重なれば出さない
+  const boxes = [];
+  ctx.fillStyle = 'rgba(243,234,214,.85)';
+  for (const { q, name } of pts) {
+    const tw = ctx.measureText(name).width;
+    for (const dy of [15, -7, 27, -19]) {
+      const b = [q[0] - tw / 2 - 2, q[1] + dy - 11, tw + 4, 14];
+      if (boxes.some(o => b[0] < o[0] + o[2] && o[0] < b[0] + b[2] && b[1] < o[1] + o[3] && o[1] < b[1] + b[3])) continue;
+      boxes.push(b); ctx.fillText(name, q[0] - tw / 2, q[1] + dy); break;
+    }
+  }
+  ctx.restore();
+}
+// 土星の環（外側の端は土星の半径の2.27倍）。見かけより小さいときは、見やすい大きさで向きと傾きだけ合わせる
+function saturnRing(u, dist, M, p, r) {
+  const { n, w, sinB } = planetAxes(u, POLE_SATURN), eps = 0.001;
+  const pw = nearPoint(M, u, w, eps), pn = nearPoint(M, u, n, eps); if (!pw || !pn) return null;
+  const rot = Math.atan2(pw[1] - p[1], pw[0] - p[0]);
+  const major = Math.max(r * 2.1, 2.27 * 60268 / AU_KM / dist * pxPerRad), minor = Math.max(major * Math.abs(sinB), 0.6);
+  // ellipse の 0〜π の側が、土星の北（n）の側かどうか
+  const plusSide = (-Math.sin(rot)) * (pn[0] - p[0]) + Math.cos(rot) * (pn[1] - p[1]) > 0;
+  const nearIsNorth = sinB < 0;   // 北側から見ているとき（sinB＞0）は、手前の半分は南側に見える
+  return {
+    sinB,
+    draw(front, col) {
+      const northHalf = front ? nearIsNorth : !nearIsNorth, a0 = northHalf === plusSide ? 0 : Math.PI;
+      ctx.save(); ctx.strokeStyle = `rgba(${col},.9)`; ctx.lineWidth = clamp(major * 0.16, 1.2, 4);
+      ctx.beginPath(); ctx.ellipse(p[0], p[1], major, minor, rot, a0, a0 + Math.PI); ctx.stroke(); ctx.restore();
+    },
+  };
+}
+
 function drawGround() {
   const gw = gcv.width, gh = gcv.height, img = gctx.createImageData(gw, gh), d = img.data;
   const base = st.camera ? 0.22 : 0.40;
@@ -712,14 +785,14 @@ function drawGround() {
   ctx.strokeStyle = 'rgba(255,190,110,.9)'; ctx.lineWidth = 1.5; ctx.beginPath();
   let prev = null;
   for (let az = 0; az <= 360; az += 2) {
-    const p = proj([Math.sin(az * D2R), Math.cos(az * D2R), 0]);
+    const p = projRaw([Math.sin(az * D2R), Math.cos(az * D2R), 0]);
     if (p && prev && Math.hypot(p[0] - prev[0], p[1] - prev[1]) < W * 0.8) ctx.lineTo(p[0], p[1]); else if (p) ctx.moveTo(p[0], p[1]);
     prev = p;
   }
   ctx.stroke();
   ctx.font = `bold 12px ${FONT}`;
   for (let i = 0; i < 8; i++) {
-    const az = i * 45 * D2R, p = proj([Math.sin(az), Math.cos(az), 0]); if (!onScreen(p)) continue;
+    const az = i * 45 * D2R, p = projRaw([Math.sin(az), Math.cos(az), 0]); if (!onScreen(p)) continue;
     const t = DIR8[i], w = ctx.measureText(t).width;
     ctx.fillStyle = i === 0 ? '#ff8a7a' : '#ffc27a'; ctx.fillText(t, p[0] - w / 2, p[1] + 17);
   }
@@ -786,6 +859,7 @@ function frame() {
   precM = precessionMatrix(jd);
   const M = mulMM(eqToEnuMatrix(gmstDeg(jd) + st.lon, st.lat), precM);
   const info = draw(M, jd);
+  lastNow = now;
 
   const { az, alt } = azAlt(V.F);
   drawCompass(az);
@@ -815,6 +889,32 @@ function frame() {
 }
 
 const pad = n => String(n).padStart(2, '0');
+
+// ---- いまの画面を画像で保存・共有（カメラに重ねているときは映像も。下に日時と方角の帯をつける。場所は入れない） ----
+let lastNow = new Date();
+function saveShot() {
+  const w = cv.width, h = cv.height, band = Math.round(50 * DPR), m = Math.round(12 * DPR);
+  const c = document.createElement('canvas'); c.width = w; c.height = h + band;
+  const x = c.getContext('2d');
+  x.fillStyle = '#05081a'; x.fillRect(0, 0, w, h + band);
+  const v = $('cam');
+  if (st.camera && v.videoWidth) { const k = Math.max(w / v.videoWidth, h / v.videoHeight), vw = v.videoWidth * k, vh = v.videoHeight * k; x.drawImage(v, (w - vw) / 2, (h - vh) / 2, vw, vh); }
+  x.drawImage(cv, 0, 0);
+  x.fillStyle = '#0c1024'; x.fillRect(0, h, w, band);
+  const { az, alt } = azAlt(V.F), d = lastNow;
+  x.fillStyle = '#ffd36e'; x.font = `bold ${Math.round(13 * DPR)}px ${FONT}`; x.fillText(T('星空ビュー', 'Hoshizora View'), m, h + Math.round(20 * DPR));
+  x.fillStyle = 'rgba(223,228,255,.7)'; x.font = `${Math.round(10 * DPR)}px ${FONT}`;
+  const url = 'tenfivetwo.github.io/hoshizora'; x.fillText(url, w - m - x.measureText(url).width, h + Math.round(20 * DPR));
+  x.fillStyle = '#dfe4ff'; x.font = `${Math.round(11 * DPR)}px ${FONT}`;
+  x.fillText(`${d.getFullYear()}/${fmtTime(d)}${T('　', '  ')}${dirName(az)} ${Math.round(az)}°${T('・高さ ', ' · alt ')}${alt >= 0 ? '+' : '−'}${Math.abs(Math.round(alt))}°`, m, h + Math.round(39 * DPR));
+  // 共有の画面は押した直後でないと開けないため、画像はその場で（同期で）作る
+  const bin = atob(c.toDataURL('image/jpeg', 0.92).split(',')[1]), u8 = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  const name = `hoshizora-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.jpg`;
+  saveOrShare(new Blob([u8], { type: 'image/jpeg' }), name, T('星空ビュー', 'Hoshizora View'));
+  $('bShot').classList.add('on'); setTimeout(() => $('bShot').classList.remove('on'), 300);
+}
+$('bShot').addEventListener('click', () => { closePanels(); hideSheet(); requestAnimationFrame(() => requestAnimationFrame(saveShot)); });
 function fmtTime(d) { return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`; }
 function fmtOffset(m) { const s = m > 0 ? '＋' : '−'; m = Math.abs(m); const d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60), mi = m % 60; return LANG === 'en' ? s + [d ? d + ' d' : '', h ? h + ' h' : '', mi ? mi + ' min' : ''].filter(Boolean).join(' ') : s + (d ? d + '日' : '') + (h ? h + '時間' : '') + (mi ? mi + '分' : ''); }
 function fmtLat(v) { return `${Math.abs(v).toFixed(1)}°${v >= 0 ? 'N' : 'S'}`; }
@@ -972,6 +1072,13 @@ function showInfo(hit) {
     kind = T('惑星', 'Planet'); title = pl.name;
     meta = `${distText(pl.dist)}<br>${where(pl.enu)}`;
     text = pl.desc;
+    const u = mulMV(transpose(lastM), pl.enu);   // J2000 の向きに戻す
+    if (hit.id === 'saturn') {
+      const b = Math.asin(planetAxes(u, POLE_SATURN).sinB) * R2D;
+      meta += '<br>' + (Math.abs(b) < 1 ? T('環はほぼ真横から見えています（細い線のよう）', 'The rings are almost edge-on (a thin line)')
+        : T(`環の傾き：約${Math.abs(b).toFixed(0)}°（${b > 0 ? '北' : '南'}側から見ています）`, `Ring tilt: about ${Math.abs(b).toFixed(0)}° (seen from the ${b > 0 ? 'north' : 'south'})`));
+    }
+    if (hit.id === 'jupiter') meta += '<br>' + T('×10ほどに拡大すると、4つの大きな衛星のいまの並びが見えます', 'Zoom to about ×10 to see where its four large moons are now');
   } else if (hit.kind === 'probe') {
     const pr = probeById[hit.id];
     kind = T(`探査機（${pr.launch}打ち上げ）`, `Spacecraft (launched ${pr.launch})`); title = pr.name;
@@ -1253,6 +1360,17 @@ function stopCamera() {
 
 // お知らせ
 let toastTimer = null;
+// ファイルを渡す：スマホでは共有の画面（「画像を保存」「ファイルに保存」など）、使えなければダウンロード
+function saveOrShare(blob, name, title) {
+  const file = new File([blob], name, { type: blob.type });
+  if (navigator.canShare && navigator.share && navigator.canShare({ files: [file] })) {
+    navigator.share({ files: [file], title }).catch(e => { if (e && e.name !== 'AbortError') downloadBlob(blob, name); });
+  } else downloadBlob(blob, name);
+}
+function downloadBlob(blob, name) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
 function toast(html) { const t = $('toast'); t.innerHTML = html; t.classList.remove('hide'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('hide'), 4200); }
 
 // 現在地
