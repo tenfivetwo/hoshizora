@@ -406,17 +406,16 @@ function renderTab() {
     const io = document.createElement('div'); io.className = 'logio';
     const bOut = document.createElement('button'); bOut.textContent = T('記録を書き出す', 'Export log');
     const bIn = document.createElement('button'); bIn.textContent = T('記録を読み込む', 'Import log');
-    bOut.disabled = !keys.length;
     bOut.addEventListener('click', exportLog); bIn.addEventListener('click', () => logFile.click());
     io.append(bOut, bIn); box.append(io);
-    note(T('書き出したファイルは、新しいスマホで「記録を読み込む」から戻せます。ファイルには見た日時と、だいたいの場所（約1km単位）が入ります', 'Restore the file on a new phone with “Import log”. The file contains when you saw each object and roughly where (to about 1 km)'));
+    note(T('書き出したファイルは、新しいスマホで「記録を読み込む」から戻せます。ファイルには見た日時と、だいたいの場所（約1km単位）、方角の補正とカメラの画角が入ります', 'Restore the file on a new phone with “Import log”. The file contains when you saw each object and roughly where (to about 1 km), plus the heading correction and camera field of view'));
   }
 }
 
 // ---- 記録の書き出し・読み込み ----
-// 形式：{ app: 'hoshizora', type: 'log', version: 1, exported: 日時, log: { 'deep:M42': { t, lat, lon }, ... } }
+// 形式：{ app: 'hoshizora', type: 'log', version: 1, exported: 日時, log: { 'deep:M42': { t, lat, lon }, ... }, adjust: { heading: 方角の補正（度）, camFov: カメラの画角（度） } }
 function exportLog() {
-  const data = { app: 'hoshizora', type: 'log', version: 1, exported: new Date().toISOString(), log: LOG };
+  const data = { app: 'hoshizora', type: 'log', version: 1, exported: new Date().toISOString(), adjust: { heading: st.headingOffset, camFov: st.camFov }, log: LOG };
   const d = new Date(), name = `hoshizora-log-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}.json`;
   saveOrShare(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }), name, T('星空ビューの記録', 'Hoshizora View log'));
 }
@@ -433,7 +432,27 @@ function importLog(text) {
     else if (rec.t < LOG[k].t) LOG[k] = rec;   // 両方にあるときは、早く見たほうを残す
   }
   saveLog(); if (tab === 'log') renderTab();
-  toast(T(`記録を読み込みました（新しく ${added} 件${skipped ? `、読めなかったもの ${skipped} 件` : ''}）`, `Log imported (${added} new${skipped ? `, ${skipped} skipped` : ''})`));
+  const adj = importAdjust(data.adjust);
+  toast(T(`記録を読み込みました（新しく ${added} 件${skipped ? `、読めなかったもの ${skipped} 件` : ''}）`, `Log imported (${added} new${skipped ? `, ${skipped} skipped` : ''})`) + (adj ? '<br>' + T('方角の補正とカメラの画角も入れました', 'Heading correction and field of view restored') : ''));
+}
+// 方角の補正・カメラの画角：スマホごとに合う値がちがうので、いまの値とちがうときは聞いてから入れる（昔のファイルには入っていない）
+function importAdjust(a) {
+  const okNum = (v, lo, hi) => typeof v === 'number' && v >= lo && v <= hi;
+  if (!a || !okNum(a.heading, -180, 180) || !okNum(a.camFov, 35, 95)) return false;
+  if (a.heading === st.headingOffset && a.camFov === st.camFov) return false;
+  if (!confirm(T(`方角の補正とカメラの画角も、ファイルの値にしますか？
+
+いま：方角 ${fmtDeg(st.headingOffset)}・画角 ${st.camFov}°
+ファイル：方角 ${fmtDeg(a.heading)}・画角 ${a.camFov}°
+
+別の機種で書き出したファイルなら、合わないことがあります`,
+    `Also use the heading correction and field of view from the file?
+
+Now: heading ${fmtDeg(st.headingOffset)}, field of view ${st.camFov}°
+File: heading ${fmtDeg(a.heading)}, field of view ${a.camFov}°
+
+Values from a different phone model may not fit`))) return false;
+  setHeadingOffset(a.heading); setCamFov(a.camFov); return true;
 }
 const logFile = document.createElement('input');
 logFile.type = 'file'; logFile.accept = '.json,application/json'; logFile.style.display = 'none'; document.body.append(logFile);
