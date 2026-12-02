@@ -259,7 +259,7 @@ function applyStaticEnglish() {
   q('#adjReset').textContent = 'Reset heading'; q('#adjDone').textContent = 'Done';
   q('#bTonight').setAttribute('aria-label', 'Highlights');
   q('#bShot').setAttribute('aria-label', 'Save the screen as an image');
-  const tabs = { tonight: 'Tonight', events: 'Coming up', log: 'My log' };
+  const tabs = { tonight: 'Tonight', events: 'Coming up', iss: 'ISS', log: 'My log' };
   document.querySelectorAll('#tonightPanel [data-tab]').forEach(b => { b.textContent = tabs[b.dataset.tab]; });
   q('#tcTitle').textContent = 'Tonight’s highlights';
   q('#tcMore').textContent = 'More (upcoming events · my log)';
@@ -273,6 +273,7 @@ function applyStaticEnglish() {
     '<li><b>Nebula & galaxy positions and sizes</b>: OpenNGC (Mattia Verga) <a href="https://github.com/mattiaverga/OpenNGC" target="_blank" rel="noopener">source</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a></li>',
     '<li><b>Nebula & galaxy images when zoomed</b>: Pan-STARRS1 (PS1 Science Consortium / MAST, STScI); southern sky and bright nebulae from the Digitized Sky Survey (STScI/NASA, <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA</a>, non-commercial only). Cutouts via CDS hips2fits</li>',
     '<li><b>Spacecraft positions</b>: computed from NASA/JPL Horizons System data (<a href="https://ssd.jpl.nasa.gov/horizons/" target="_blank" rel="noopener">ssd.jpl.nasa.gov/horizons</a>)</li>',
+    '<li><b>International Space Station (ISS)</b>: orbit data from CelesTrak (<a href="https://celestrak.org/" target="_blank" rel="noopener">celestrak.org</a>), downloaded only when you ask for it under Highlights → ISS. Position computed with SGP4 (published formulas, Spacetrack Report No. 3 and later)</li>',
     '<li><b>Planet positions</b>: computed from JPL approximate orbital elements (E. M. Standish)</li>',
     '<li><b>Magnetic declination (heading correction)</b>: computed from the World Magnetic Model 2025 (NOAA NCEI / British Geological Survey, <a href="https://www.ncei.noaa.gov/products/world-magnetic-model" target="_blank" rel="noopener">source</a>)</li>',
     '<li><b>Eclipses and lunar conjunctions</b>: computed from the lunar theory in J. Meeus, Astronomical Algorithms (main terms). Times are approximate</li>',

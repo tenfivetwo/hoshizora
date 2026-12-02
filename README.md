@@ -14,6 +14,7 @@
 - 拡大すると、星雲・星団・銀河が写真の形で見える（メシエ天体・コールドウェル天体など230個）
 - カメラの映像に星を重ねる。方角と画角はカメラを見ながら合わせられる
 - 今夜の見どころ、これからの天文現象（月食・日食・惑星の接近・流星群など）
+- 国際宇宙ステーション（ISS）の今の位置・道筋と、これから7日の見える通過（軌道データを取ってくるときだけ通信。そのあとは電波がなくても使える）
 - 見た天体の記録（このスマホの中だけに保存。ファイルに書き出して、別のスマホへ移せる）
 - 拡大すると木星の4つの衛星と土星の環（その日の並び・傾き）。いまの画面を画像で保存・共有
 - 天体の検索、時間を動かす、日本語・英語の切り替え
@@ -38,6 +39,7 @@
 - 月の表面：NASA/GSFC/Arizona State University（LRO、パブリックドメイン）
 - 説明の写真：Wikimedia Commons から縮小して使用。ソーラー・オービターの画像は ESA の CC BY-SA 3.0 IGO、ほかはパブリックドメイン（NASA など）。1枚ずつの出典は `app/img/credits.js` と、アプリの説明欄の写真の下に表示
 - 探査機の位置：NASA/JPL Horizons System（https://ssd.jpl.nasa.gov/horizons/ ）のデータから計算
+- 国際宇宙ステーション（ISS）：軌道データは CelesTrak（https://celestrak.org/ ）。アプリの中で「取ってくる」を押したとき（または自動の更新を入にしたとき）だけ取得。位置は SGP4（Spacetrack Report No.3 と Vallado ほか 2006 で公開されている式）で計算
 - 惑星の位置：JPL の近似軌道要素（E. M. Standish, "Keplerian Elements for Approximate Positions of the Major Planets"）から計算
 - 磁気の北のずれ（方角の補正）：World Magnetic Model 2025（NOAA NCEI / British Geological Survey）から計算
 - 月食・日食・月の接近：J. Meeus『Astronomical Algorithms』の月の式（主な項）から計算

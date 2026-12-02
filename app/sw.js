@@ -3,13 +3,13 @@
 // ・写真（説明の写真・拡大したときの星雲など）：一度見たものだけ取っておく（版が変わっても残す）
 // ・ページ（index.html）：まずネットから取りに行き、3秒たっても返事がなければ取っておいたものを使う
 // VERSION は tools/bump-version.mjs が app.js の版と同じに書き換える
-const VERSION = '2026-12-02.5';
+const VERSION = '2026-12-02.6';
 const CORE = `core-${VERSION}`, MEDIA = 'media-1';
 const V = `?v=${VERSION}`;
 const CORE_FILES = [
   './', 'index.html',
   `style.css${V}`, `sky.js${V}`, `wmm.js${V}`, `stars.js${V}`, `stars-core.js${V}`, `probes.js${V}`, `deep.js${V}`, `deep-info.js${V}`,
-  `deep-images.js${V}`, `img/credits.js${V}`, `wamei.js${V}`, `events.js${V}`, `i18n.js${V}`, `app.js${V}`, `stars-deep.json${V}`,
+  `deep-images.js${V}`, `img/credits.js${V}`, `wamei.js${V}`, `events.js${V}`, `i18n.js${V}`, `iss.js${V}`, `app.js${V}`, `stars-deep.json${V}`,
   'manifest.webmanifest?v=2026113001', 'icon.svg?v=2026113001', 'icons/favicon-32.png?v=2026113001', 'icons/apple-touch-icon.png?v=2026113001',
   'icons/icon-192.png?v=2026113001', 'icons/icon-512.png?v=2026113001',
 ];

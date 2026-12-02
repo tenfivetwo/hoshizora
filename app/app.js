@@ -1,7 +1,7 @@
 'use strict';
 const tr = T;   // starFacts など T が別の意味で使われる場所用
 // 版の番号（公開する前に node tools/bump-version.mjs で上げる）
-const APP_VERSION = '2026-12-02.5';
+const APP_VERSION = '2026-12-02.6';
 // 星空ビュー（試作）本体
 const $ = id => document.getElementById(id);
 const cv = $('sky'), ctx = cv.getContext('2d');
@@ -68,7 +68,7 @@ let deep = null, deepLoading = false;
 function ensureDeep() {
   if (deep || deepLoading) return;
   deepLoading = true;
-  fetch('stars-deep.json?v=2026-12-02.5').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
+  fetch('stars-deep.json?v=2026-12-02.6').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
     .catch(() => { deepLoading = false; });
 }
 const view = { lim: 5.5, M: null };
@@ -708,6 +708,8 @@ function draw(M, jd) {
     picks.push({ kind: 'probe', id: pr.id, x, y, r: 12, pri: 2.4 });
   }
 
+  drawISS(jd);   // 国際宇宙ステーション（iss.js）
+
   // 選んだ天体の印
   drawTarget();
   const sp = selectedPoint();
@@ -806,6 +808,7 @@ function selectedPoint() {
   if (s.kind === 'moon') return moonP;
   if (s.kind === 'planet') return planetById[s.id].p;
   if (s.kind === 'probe') return probeById[s.id].p;
+  if (s.kind === 'iss') return iss.p;
   if (s.kind === 'cstar' || s.kind === 'dstar') { const S = s.kind === 'cstar' ? core : deep; if (!S) return null; return proj(mulMV(lastM, [S.v[s.id * 3], S.v[s.id * 3 + 1], S.v[s.id * 3 + 2]])); }
   return null;
 }
@@ -1084,6 +1087,8 @@ function showInfo(hit) {
     kind = T(`探査機（${pr.launch}打ち上げ）`, `Spacecraft (launched ${pr.launch})`); title = pr.name;
     meta = `${distText(pr.dist)}<br>${T('太陽から', 'From the Sun:')} ${pr.sunDist.toFixed(pr.sunDist < 10 ? 2 : 1)} au ${T('・', '·')} ${pr.status}<br>${where(pr.enu)}`;
     text = pr.desc + T('（位置は NASA/JPL の公開データから計算）', ' (Position computed from public NASA/JPL data.)');
+  } else if (hit.kind === 'iss') {
+    ({ kind, title, meta, text } = issInfo());
   } else if (hit.kind === 'ast') {
     const a = astById[hit.id];
     kind = T('星の並び（星座ではない目印）', 'Asterism (a star pattern, not a constellation)'); title = a.name;
@@ -1268,15 +1273,17 @@ setOffset(0);
 // 設定
 // 方角の補正・カメラの画角（次に開いたときも残す。設定と「カメラで合わせる」の両方から変えられる）
 const fmtDeg = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(Number.isInteger(v) ? 0 : 1) + '°';
+// スライダーの左側の色（つまみを大きくしたので自分で描く。--p は 0〜1）
+function paintRange(...ids) { for (const id of ids) { const e = $(id); e.style.setProperty('--p', (e.value - e.min) / (e.max - e.min)); } }
 function setHeadingOffset(v, save = true) {
   st.headingOffset = Math.round((((v + 180) % 360 + 360) % 360 - 180) * 2) / 2;   // −180〜+180
-  $('setOffset').value = st.headingOffset; $('adjOff').value = st.headingOffset;
+  $('setOffset').value = st.headingOffset; $('adjOff').value = st.headingOffset; paintRange('setOffset', 'adjOff');
   $('offVal').textContent = fmtDeg(st.headingOffset); $('adjOffVal').textContent = fmtDeg(st.headingOffset);
   if (save) try { localStorage.setItem('hoshizora.heading', st.headingOffset); } catch (e) { }
 }
 function setCamFov(v, save = true) {
   st.camFov = clamp(Math.round(v * 2) / 2, 35, 95);
-  $('setCamFov').value = st.camFov; $('adjFov').value = st.camFov;
+  $('setCamFov').value = st.camFov; $('adjFov').value = st.camFov; paintRange('setCamFov', 'adjFov');
   $('camFovVal').textContent = st.camFov + '°'; $('adjFovVal').textContent = st.camFov + '°';
   if (st.camera) showZoom();
   if (save) try { localStorage.setItem('hoshizora.camfov', st.camFov); } catch (e) { }
@@ -1510,6 +1517,7 @@ function starSearchWords(k) {
 addSearch('sun', 'sun', T('太陽', 'Sun'), T('恒星', 'Star'), 'sun 太陽 たいよう'); addSearch('moon', 'moon', T('月', 'Moon'), T('衛星', 'Satellite'), 'moon 月 つき');
 planetData.forEach(p => addSearch('planet', p.id, p.name, T('惑星', 'Planet'), (PLANET_EN[p.id] || [''])[0]));
 probeData.forEach(p => addSearch('probe', p.id, p.name, T('探査機', 'Spacecraft'), (PROBE_EN[p.id] || [''])[0]));
+addSearch('iss', 'iss', T('国際宇宙ステーション（ISS）', 'International Space Station (ISS)'), T('人工衛星', 'Satellite'), 'iss アイエスエス こくさいうちゅうすてーしょん きぼう kibo 宇宙ステーション space station', ['ISS', '国際宇宙ステーション', 'きぼう']);
 ASTERISMS.forEach(a => addSearch('ast', a.id, a.name, T('星の並び', 'Asterism'), (AST_EN[a.id] || [''])[0]));
 CONSTELLATIONS.forEach(c => addSearch('cons', c.id, c.name, T('星座', 'Constellation'), (CONS_EN[c.id] || [''])[0]));
 starData.filter(s => s.name).forEach(s => {
@@ -1546,6 +1554,7 @@ function targetVec(t) {
     case 'ast': return mulMV(lastM, astById[t.id].v);
     case 'planet': return planetById[t.id].enu;
     case 'probe': return probeById[t.id].enu;
+    case 'iss': return iss.enu;
     case 'deep': return mulMV(lastM, deepById[t.id].v);
     case 'sun': return sunEnu;
     case 'moon': return moonEnu;
@@ -1561,7 +1570,7 @@ function shortWhere(v) {
 function renderSearch() {
   const q = normName($('searchInput').value);
   const box = $('searchRes'); box.textContent = '';
-  let list = q ? SEARCH.filter(s => s.key.includes(q)) : SEARCH.filter(s => ['planet', 'moon', 'ast', 'probe'].includes(s.kind) || ['ori', 'sco', 'cyg'].includes(s.id));
+  let list = q ? SEARCH.filter(s => s.key.includes(q)) : SEARCH.filter(s => ['planet', 'moon', 'ast', 'probe', 'iss'].includes(s.kind) || ['ori', 'sco', 'cyg'].includes(s.id));
   // 番号（C20・NGC 7000 など）や名前がぴったり合うもの → 名前の始まりが合うもの → そのほか の順
   const rank = s => s.exact.has(q) ? 0 : s.nn.startsWith(q) ? 1 : 2;
   if (q) list.sort((a, b) => rank(a) - rank(b));
@@ -1596,7 +1605,8 @@ function drawTarget() {
   const t = st.target; if (!t) return;
   const v = targetVec(t);
   let msg;
-  if (!v) msg = T(`「${t.name}」はこの日時の位置データがありません`, `No position data for ${t.name} at this date`);
+  if (!v && t.kind === 'iss') msg = issNoData();
+  else if (!v) msg = T(`「${t.name}」はこの日時の位置データがありません`, `No position data for ${t.name} at this date`);
   else {
     const x = dot(v, V.R), y = dot(v, V.U), f = dot(v, V.F);
     const ang = Math.acos(clamp(f, -1, 1)) * R2D;

@@ -45,6 +45,12 @@ body.camera #cam{display:block}
 .prow{display:flex;gap:6px;justify-content:space-between;margin-top:8px}
 .prow button{flex:1;padding:8px 0;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:#fff;font-size:11.5px}
 .prow button.primary{background:#ffd36e;color:#1a1530;border:none;font-weight:bold;flex:1.4}
+/* 方角・画角のスライダー：見た目のつまみは24px、指で触れる範囲は44px（つまみの外側は透明） */
+.bigthumb{--h:44px;-webkit-appearance:none;appearance:none;height:var(--h);margin:-8px 0;background:transparent;touch-action:pan-y;--p:.5}
+.bigthumb::-webkit-slider-runnable-track{height:var(--h);background:linear-gradient(90deg,#3d9bff calc(12px + (100% - 24px)*var(--p)),rgba(255,255,255,.75) 0) center/calc(100% - 20px) 6px no-repeat;border-radius:22px}
+.bigthumb::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:44px;height:var(--h);border:none;background:radial-gradient(circle,#3d9bff 0 11.5px,transparent 12.5px);box-shadow:none}
+.bigthumb::-moz-range-track{height:6px;background:linear-gradient(90deg,#3d9bff calc(22px + (100% - 44px)*var(--p)),rgba(255,255,255,.75) 0);border-radius:3px}
+.bigthumb::-moz-range-thumb{width:44px;height:var(--h);border:none;background:radial-gradient(circle,#3d9bff 0 11.5px,transparent 12.5px)}
 .srow{display:flex;flex-direction:column;gap:4px;font-size:12px;margin:8px 0}
 .srow b{color:#ffd36e}
 .srow select{padding:6px;border-radius:8px;background:#1a2048;color:#fff;border:1px solid rgba(255,255,255,.2);font-size:12px}
@@ -223,12 +229,16 @@ body.seeking .sunwarn{top:calc(env(safe-area-inset-top) + 114px)}
 .tpanel .sres button.hot{border:1px solid #ff9a7a}
 .tdesc{font-size:11.5px;line-height:1.55;color:#cfd6ff;margin-top:3px;font-weight:normal}
 .tnote{font-size:11.5px;opacity:.75;padding:2px 2px 4px;line-height:1.5}
+.hotnote{color:#ffb59a;opacity:1}
+.tpanel .sres button.oldrow{opacity:.55}
+.tpanel .sres .chk{margin:8px 2px 2px;font-size:12.5px}
+.tpanel .sres .chk input{width:auto;flex:none}
 .tstats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:6px}
 .tstats div{background:rgba(255,255,255,.06);border-radius:10px;padding:8px 4px;text-align:center}
 .tstats b{font-size:18px;color:#ffd36e}
 .tstats span{font-size:11px;opacity:.7;margin-left:2px}
 .logio{display:flex;gap:8px;margin:10px 0 4px}
-.tpanel .sres .logio button{display:block;flex:1;padding:9px 0;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:#fff;font-size:12.5px;font-family:inherit}
+.tpanel .sres .logio button{display:block;text-align:center;flex:1;padding:9px 0;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:#fff;font-size:12.5px;font-family:inherit}
 .tpanel .sres .logio button:disabled{opacity:.4}
 .tstats i{display:block;font-style:normal;font-size:10.5px;opacity:.8;margin-top:2px}
 .tcard{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 98px);z-index:6;max-width:420px;margin:0 auto;background:rgba(14,18,42,.92);border:1px solid rgba(255,211,110,.45);border-radius:16px;padding:10px 12px;box-shadow:0 8px 30px rgba(0,0,0,.5)}
@@ -274,6 +284,7 @@ body.adjusting .bar, body.adjusting .where, body.adjusting .badge, body.adjustin
 .adjrow span{flex:none;width:2.6em;font-size:12.5px}
 .adjrow b{flex:none;width:3.4em;font-size:13px;color:#ffd36e;text-align:right}
 .adjrow input{flex:1;min-width:0}
+.adjrow .bigthumb{--h:40px;margin:0}   /* 上下のスライダーの当たりが重ならない高さ */
 .adjrow button{flex:none;width:38px;height:34px;border-radius:10px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff;font-size:18px;padding:0}
 .adjbtns{display:flex;gap:8px;margin-top:6px}
 .adjnorth{display:block;width:100%;margin-top:6px;height:38px;border-radius:19px;border:1px solid rgba(255,211,110,.7);background:rgba(255,211,110,.12);color:#ffd36e;font-size:13px;font-family:inherit}

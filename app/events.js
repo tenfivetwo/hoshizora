@@ -1,6 +1,6 @@
 'use strict';
 // 今夜の見どころ・これからの天文現象・見たものの記録・はじめての案内（app.js のあとに読み込む）
-// 計算はすべてこのスマホの中で行う（ネットは使わない）。時刻・方角は目安
+// 計算はすべてこのスマホの中で行う（ネットを使うのは、ISS の軌道データを取ってくるときだけ：iss.js）。時刻・方角は目安
 
 // ---- 月（くわしい式：Meeus『Astronomical Algorithms』47章の主な項。誤差は約0.01°） ----
 // 天文現象（月食・日食・接近）を探すのに使う。黄経・黄緯は J2000 の分点にそろえる（惑星の位置と比べるため）
@@ -244,6 +244,9 @@ function computeTonight() {
   // 星座（いちばん高いもの）
   const cons = SHOWCASE_CONS.map(id => consById[id]).filter(Boolean).map(c => ({ c, w: where(c.v) })).filter(x => x.w.alt > 25).sort((a, b) => b.w.alt - a.w.alt)[0];
   if (cons) items.push({ score: 50, target: { kind: 'cons', id: cons.c.id }, name: cons.c.name, text: T('今夜いちばん高く上がっている星座のひとつ。', 'One of the highest constellations tonight. ') + cons.w.txt });
+  // ISS の見える通過（これから12時間）
+  const ps = issPasses().find(p => p.t1 < jdOf(new Date()) + 0.5 && p.topAlt >= 20);
+  if (ps) items.push({ score: 98, target: { kind: 'iss', id: 'iss' }, pass: ps, name: T(`ISS（国際宇宙ステーション）が通過 ${fmtHM(dateOf(ps.t1))}`, `ISS pass at ${fmtHM(dateOf(ps.t1))}`), text: issPassText(ps) });
   items.sort((a, b) => b.score - a.score);
   // 同じ天体が2回出ないように（接近と惑星）
   const seen = new Set(), list = [];
@@ -256,10 +259,11 @@ const LOG_KEY = 'hoshizora.log';
 let LOG = {};
 try { LOG = JSON.parse(localStorage.getItem(LOG_KEY) || '{}') || {}; } catch (e) { LOG = {}; }
 const saveLog = () => { try { localStorage.setItem(LOG_KEY, JSON.stringify(LOG)); } catch (e) { toast(T('記録を保存できませんでした', 'Could not save your log')); } };
-const LOGGABLE = ['star', 'planet', 'moon', 'deep', 'cons', 'ast'];
+const LOGGABLE = ['star', 'planet', 'moon', 'deep', 'cons', 'ast', 'iss'];
 function nameForHit(h) {
   switch (h.kind) {
     case 'star': return starById[h.id]?.name || h.id; case 'planet': return PLANET_NAME(h.id); case 'moon': return T('月', 'Moon');
+    case 'iss': return T('国際宇宙ステーション（ISS）', 'International Space Station (ISS)');
     case 'deep': return deepById[h.id]?.name || h.id; case 'cons': return consById[h.id]?.name || h.id; case 'ast': return astById[h.id]?.name || h.id;
   }
   return h.id;
@@ -308,6 +312,52 @@ function goTo(target, jd, label) {
   const s = SEARCH.find(x => x.kind === target.kind && x.id === target.id) || { kind: target.kind, id: target.id, name: label || nameForHit(target) };
   startSeek(s);
 }
+// ISS の通過：始まりの時刻に合わせて案内する（いま見えている途中なら合わせない）。時刻は1分きざみなので、始まりのすぐあとになる
+function goToPass(p) {
+  const now = jdOf(new Date()), m = Math.ceil((p.t1 - now) * 1440);
+  setOffset(now < p.t1 ? m : 0);
+  if (now < p.t1) { const d = new Date(Date.now() + m * 60000); toast(T(`時刻を ${fmtDay(d)} ${fmtHM(d)} にしました<br>「時間」→「いまに戻す」で戻ります`, `Time set to ${fmtDay(d)} ${fmtHM(d)}<br>Use Time → Now to return`)); }
+  startSeek(SEARCH.find(x => x.kind === 'iss'));
+}
+// データが古くなったときの知らせ（取ってきたことのある人だけに出す）
+const issStale = () => iss.el && issAge(jdOf(new Date())) >= ISS_WARN_DAYS;
+const issStaleText = () => T(`ISS の軌道データが約${Math.floor(issAge(jdOf(new Date())))}日前のものです。更新してください`, `ISS orbit data is about ${Math.floor(issAge(jdOf(new Date())))} days old. Please update it`);
+function onIssUpdated() { if (!$('tonightPanel').classList.contains('hide') && tab !== 'log') renderTab(); }
+async function issGet() {
+  const p = fetchIss(); renderTab();
+  const r = await p;
+  const min = Math.ceil(issWaitLeft() / 60000), left = min >= 60 ? T(`約${Math.ceil(min / 60)}時間`, `about ${Math.ceil(min / 60)} h`) : T(`約${min}分`, `about ${min} min`);
+  toast({ ok: T('ISS の軌道データを取ってきました', 'ISS orbit data updated'),
+    wait: T(`続けて取りに行くことはできません。あと${left}お待ちください`, `Please wait ${left} before requesting again`),
+    offline: T('つながりませんでした。電波のあるところで、もう一度押してください', 'Could not connect. Please try again when you are online'),
+    down: T('取得先（CelesTrak）が混み合っているか、不具合が起きているようです。20分ほどたってから、もう一度押してください', 'The source (CelesTrak) is busy or having problems. Please try again in about 20 minutes'),
+    bad: T('データを受け取れませんでした。2時間ほどたってから、もう一度押してください', 'Could not get valid data. Please try again in about 2 hours'), busy: '' }[r] || '');
+  if (tab === 'iss' && !$('tonightPanel').classList.contains('hide')) renderTab();
+}
+function renderIss(box, note) {
+  const has = !!iss.el, stale = issStale();
+  if (has) {
+    const list = issPasses();
+    if (list.length) note(T('肉眼で見える ISS の通過（これから7日。押すとその時刻の空で案内します）', 'Visible ISS passes (next 7 days; tap to be guided)'));
+    if (stale) { const d = document.createElement('div'); d.className = 'tnote hotnote'; d.textContent = issStaleText(); box.append(d); }
+    for (const p of list) {
+      const b = row(`${issRate(p)} ${fmtDay(dateOf(p.t1))} ${fmtHM(dateOf(p.t1))}`, '', T(`約${Math.max(1, Math.round((p.t2 - p.t1) * 1440))}分間`, `${Math.max(1, Math.round((p.t2 - p.t1) * 1440))} min`), () => goToPass(p));
+      const x = document.createElement('div'); x.className = 'tdesc'; x.textContent = issPassText(p) + (p.age > ISS_OLD_DAYS ? T('（データが古くなるため、時刻が数分ずれることがあります）', ' (time may be off by a few minutes)') : p.age > ISS_WARN_DAYS ? T('（時刻が少しずれることがあります）', ' (time may be slightly off)') : '');
+      if (p.age > ISS_OLD_DAYS) b.classList.add('oldrow');
+      b.querySelector('span').append(x); box.append(b);
+    }
+    if (!list.length) note(issAge(jdOf(new Date())) > ISS_MAX_DAYS ? T('データが14日より古いため、計算できません。更新してください', 'The data is more than 14 days old. Please update it') : T('この7日間に、この場所から見える通過はありません。日がたつと、また見える時期が来ます', 'No visible passes from here in the next 7 days. Check again later'));
+    if (list.length) note(T('◎ 高く上がって見やすい　○ 見やすい　△ 低い空', '◎ high, easy to see　○ easy　△ low in the sky') + T('。飛行機とちがい、点滅せずに動きます', '. Unlike a plane, it does not blink'));
+  } else note(T('国際宇宙ステーション（ISS）がいつどこを通るかを、このスマホの中で計算します。そのための「軌道データ」を、電波のあるところで取ってきてください。取ってきたあとは、電波がなくても使えます', 'This app computes when and where the International Space Station (ISS) passes. First get the orbit data while you are online; after that it works offline'));
+  const io = document.createElement('div'); io.className = 'logio';
+  const b = document.createElement('button'); b.disabled = iss.busy;
+  b.textContent = iss.busy ? T('取ってきています…', 'Getting data…') : has ? T('軌道データを更新する', 'Update orbit data') : T('軌道データを取ってくる', 'Get orbit data');
+  b.addEventListener('click', issGet); io.append(b); box.append(io);
+  const lab = document.createElement('label'); lab.className = 'chk'; const c = document.createElement('input'); c.type = 'checkbox'; c.checked = issAuto;
+  c.addEventListener('change', () => { issAuto = c.checked; try { localStorage.setItem(ISS_AUTO_KEY, issAuto ? 'on' : 'off'); } catch (e) { } issAutoUpdate(); });
+  lab.append(c, T(' 電波のあるときに自動で更新する', ' Update automatically when online')); box.append(lab);
+  note((has ? T('いまのデータ：', 'Current data: ') + issAgeText() + T('。', '. ') : '') + T('データは CelesTrak（celestrak.org）から取ってきます。あなたの場所は送りませんが、ふつうのサイトを見るときと同じように、相手には IP アドレスなどが伝わります。取りに行けるのは2時間に1回までです。時刻は目安で、ISS が軌道を変えるとずれます', 'Data comes from CelesTrak (celestrak.org). Your location is not sent, but as with any website your IP address is visible to it. Data can be requested once every 2 hours. Times are estimates and shift when the ISS changes its orbit'));
+}
 function row(name, sub, small, onClick) {
   const b = document.createElement('button');
   const left = document.createElement('span'); left.textContent = name;
@@ -321,11 +371,13 @@ function renderTab() {
   document.querySelectorAll('#tonightPanel [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   const box = $('tnBody'); box.textContent = '';
   const note = t => { const d = document.createElement('div'); d.className = 'tnote'; d.textContent = t; box.append(d); };
-  if (tab === 'tonight') {
+  if (tab === 'iss') renderIss(box, note);
+  else if (tab === 'tonight') {
     const r = computeTonight();
+    if (issStale()) box.append(row(issStaleText(), '', '', () => { tab = 'iss'; renderTab(); }));
     note(r.now ? T('いま見やすいもの（押すと矢印で案内します）', 'Easy to see now (tap to be guided)') : T(`今夜 ${fmtHM(dateOf(r.jd))}ごろ見やすいもの（押すとその時刻の空で案内します）`, `Easy to see tonight around ${fmtHM(dateOf(r.jd))} (tap to be guided)`));
     if (!r.list.length) note(T('高い空に目立つものが少ない時間です。「これから」も見てみてください', 'Not much high in the sky right now — check “Coming up”'));
-    for (const it of r.list) { const b = row(it.name, '', '', () => goTo(it.target, r.now ? null : r.jd)); const p = document.createElement('div'); p.className = 'tdesc'; p.textContent = it.text; b.querySelector('span').append(p); box.append(b); }
+    for (const it of r.list) { const b = row(it.name, '', '', () => it.pass ? goToPass(it.pass) : goTo(it.target, r.now ? null : r.jd)); const p = document.createElement('div'); p.className = 'tdesc'; p.textContent = it.text; b.querySelector('span').append(p); box.append(b); }
   } else if (tab === 'events') {
     note(T('この場所から見られる、これから4か月の天文現象（計算による目安）', 'Sky events visible from here in the next 4 months (calculated estimates)'));
     const list = computeEvents();
@@ -368,7 +420,7 @@ function exportLog() {
   const d = new Date(), name = `hoshizora-log-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}.json`;
   saveOrShare(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }), name, T('星空ビューの記録', 'Hoshizora View log'));
 }
-const LOG_KEY_RE = /^(star|planet|moon|deep|cons|ast):[A-Za-z0-9_\-]{1,40}$/;
+const LOG_KEY_RE = /^(star|planet|moon|deep|cons|ast|iss):[A-Za-z0-9_\-]{1,40}$/;
 function importLog(text) {
   let data; try { data = JSON.parse(text); } catch (e) { data = null; }
   if (!data || data.app !== 'hoshizora' || data.type !== 'log' || typeof data.log !== 'object' || !data.log) { toast(T('星空ビューの記録のファイルではないようです', 'This does not look like a Hoshizora View log file')); return; }
@@ -401,7 +453,8 @@ function showTonightCard() {
   const r = computeTonight(); if (!r.list.length) return;
   const c = $('tonightCard'), ul = $('tcList'); ul.textContent = '';
   $('tcTitle').textContent = r.now ? T('いま見やすいもの', 'Easy to see now') : T(`今夜 ${fmtHM(dateOf(r.jd))}ごろの見どころ`, `Tonight around ${fmtHM(dateOf(r.jd))}`);
-  for (const it of r.list.slice(0, 3)) { const b = document.createElement('button'); b.textContent = it.name; b.addEventListener('click', () => { c.classList.add('hide'); goTo(it.target, r.now ? null : r.jd); }); ul.append(b); }
+  for (const it of r.list.slice(0, 3)) { const b = document.createElement('button'); b.textContent = it.name; b.addEventListener('click', () => { c.classList.add('hide'); it.pass ? goToPass(it.pass) : goTo(it.target, r.now ? null : r.jd); }); ul.append(b); }
+  if (issStale()) { const b = document.createElement('button'); b.textContent = issStaleText(); b.addEventListener('click', () => openHighlights('iss')); ul.append(b); }
   c.classList.remove('hide');
 }
 $('tcClose').addEventListener('click', () => $('tonightCard').classList.add('hide'));
@@ -437,5 +490,6 @@ $('setIntro').addEventListener('click', () => { closePanels(); showIntro(); });
 // 注意画面の「わかりました」のあと：はじめてなら案内、2回目からは見どころのカード
 $('go').addEventListener('click', () => {
   let seen = false; try { seen = localStorage.getItem('hoshizora.intro') === '1'; } catch (e) { }
+  issAutoUpdate();   // ISS の軌道データ（自動で更新する設定のときだけ）
   setTimeout(() => { if (seen) showTonightCard(); else showIntro(); }, 2600);   // 向きのセンサーのお知らせ（約1.8秒）が出終わってから
 });
