@@ -1,7 +1,7 @@
 'use strict';
 const tr = T;   // starFacts など T が別の意味で使われる場所用
 // 版の番号（公開する前に node tools/bump-version.mjs で上げる）
-const APP_VERSION = '2026-12-02.3';
+const APP_VERSION = '2026-12-02.4';
 // 星空ビュー（試作）本体
 const $ = id => document.getElementById(id);
 const cv = $('sky'), ctx = cv.getContext('2d');
@@ -68,7 +68,7 @@ let deep = null, deepLoading = false;
 function ensureDeep() {
   if (deep || deepLoading) return;
   deepLoading = true;
-  fetch('stars-deep.json?v=2026-12-02.3').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
+  fetch('stars-deep.json?v=2026-12-02.4').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
     .catch(() => { deepLoading = false; });
 }
 const view = { lim: 5.5, M: null };
@@ -1361,24 +1361,69 @@ function addSearch(kind, id, name, label, extra = '', exact = []) {
   if (w) extra += ' ' + w.name + ' ' + w.yomi + ' ' + w.en;
   if (WAMEI_EXTRA[wk]) extra += ' ' + WAMEI_EXTRA[wk];
   extra += ' ' + (NAME_JA[kind + ':' + id] || '') + ' ' + (kind === 'deep' && deepById[id].info.ja ? deepById[id].info.ja : '');
-  SEARCH.push({ kind, id, name, label, key: normName(name + ' ' + name.replace(/座/g, 'ざ') + ' ' + (READING[id] || '') + ' ' + id + ' ' + extra), exact: new Set([id, name, ...exact].map(normName)) });
+  SEARCH.push({ kind, id, name, label, nn: normName(name), key: normName(name + ' ' + name.replace(/座/g, 'ざ') + ' ' + (READING[id] || '') + ' ' + id + ' ' + extra), exact: new Set([id, name, ...exact].map(normName)) });
+}
+// 星の呼び名（バイエル名・フラムスティード番号）と HIP／HD 番号で探すための言葉。
+// ギリシャ文字は打ちにくいので「イプシロン」「epsilon」「eps」でも探せるようにする（例：オリオン座イプシロン星、eps ori、HIP 26311）
+const GREEK_WORDS = {
+  'α': 'alpha alp アルファ', 'β': 'beta bet ベータ', 'γ': 'gamma gam ガンマ', 'δ': 'delta del デルタ', 'ε': 'epsilon eps イプシロン エプシロン',
+  'ζ': 'zeta zet ゼータ', 'η': 'eta イータ エータ', 'θ': 'theta the シータ テータ', 'ι': 'iota iot イオタ', 'κ': 'kappa kap カッパ', 'λ': 'lambda lam ラムダ',
+  'μ': 'mu ミュー', 'ν': 'nu ニュー', 'ξ': 'xi グザイ クシー', 'ο': 'omicron omi オミクロン', 'π': 'pi パイ', 'ρ': 'rho ロー', 'σ': 'sigma sig シグマ',
+  'τ': 'tau タウ', 'υ': 'upsilon ups ウプシロン', 'φ': 'phi ファイ', 'χ': 'chi カイ', 'ψ': 'psi プサイ', 'ω': 'omega ome オメガ',
+};
+function starSearchWords(k) {
+  const d = core.des[k], ab = CON_LIST[core.con[k]], ja = CON_JA[ab] || ab, en = CON_EN[ab] || ab;
+  const keys = [], exact = [];
+  if (d) {
+    const num = /^\d/.test(d);
+    // α¹ のような肩の数字は、つけてもつけなくても探せるようにする（「ケンタウルス座α星」で α¹ も α² も）
+    const sup = num ? [''] : d.length > 1 ? [d.slice(1), ''] : [''];
+    const letters = num ? [] : [d[0], ...(GREEK_WORDS[d[0]] || '').split(' ').filter(Boolean)];
+    const forms = num ? [d] : letters.flatMap(g => sup.map(x => g + x));
+    for (const g of forms) {
+      const j = num ? `${ja}${g}番星` : `${ja}${g}星`;
+      keys.push(j, j.replace(/座/g, 'ざ').replace(/番星$/, 'ばんせい').replace(/星$/, 'せい'), `${g} ${ab}`, `${g} ${en}`);
+    }
+    exact.push(num ? `${ja}${d}番星` : `${ja}${d}星`, `${d} ${ab}`);
+  }
+  const c = core.cat[k]; if (c) { const s = c > 0 ? 'HIP ' + c : 'HD ' + (-c); keys.push(s); exact.push(s); }
+  return { keys, exact };
 }
 addSearch('sun', 'sun', T('太陽', 'Sun'), T('恒星', 'Star'), 'sun 太陽 たいよう'); addSearch('moon', 'moon', T('月', 'Moon'), T('衛星', 'Satellite'), 'moon 月 つき');
 planetData.forEach(p => addSearch('planet', p.id, p.name, T('惑星', 'Planet'), (PLANET_EN[p.id] || [''])[0]));
 probeData.forEach(p => addSearch('probe', p.id, p.name, T('探査機', 'Spacecraft'), (PROBE_EN[p.id] || [''])[0]));
 ASTERISMS.forEach(a => addSearch('ast', a.id, a.name, T('星の並び', 'Asterism'), (AST_EN[a.id] || [''])[0]));
 CONSTELLATIONS.forEach(c => addSearch('cons', c.id, c.name, T('星座', 'Constellation'), (CONS_EN[c.id] || [''])[0]));
-starData.filter(s => s.name).forEach(s => addSearch('star', s.id, s.name, consOf[s.id] ? T(consOf[s.id].name + 'の星', 'Star in ' + consOf[s.id].name) : T('恒星', 'Star'), STAR_NAME_EN[s.id] || ''));
+starData.filter(s => s.name).forEach(s => {
+  const w = s.core != null ? starSearchWords(s.core) : { keys: [], exact: [] };   // ベテルギウスは「オリオン座α星」「HIP 27989」でも
+  addSearch('star', s.id, s.name, consOf[s.id] ? T(consOf[s.id].name + 'の星', 'Star in ' + consOf[s.id].name) : T('恒星', 'Star'), (STAR_NAME_EN[s.id] || '') + '|' + w.keys.join('|'), w.exact);
+});
 deepData.forEach(o => {
   // 2つをまとめた天体（NGC869/884 など）は、2つめの番号（NGC 884）でも探せるようにする
   const pair = o.cat && o.cat.includes('/') ? o.cat.split('/').slice(1).map(n => o.cat.match(/^[A-Z]+/)[0] + n) : [];
   const nums = [...o.ids, ...pair, ...(o.cw || []).map(n => 'C' + n)];
   addSearch('deep', o.id, o.name, T(o.typeInfo.ja, o.typeInfo.en), [o.info.en || o.en || '', o.info.ja || '', o.id, o.cat || '', ...nums, ...(o.cw || []).map(n => 'Caldwell ' + n)].join(' '), nums);
 });
+// 名前のない星（普段表示している6.5等までの約8,900個）を、呼び名と HIP／HD 番号で。拡大したときだけの暗い星は入れない
+// 言葉どうしは「|」で区切り、「42 Cam」と「M42」のように別の言葉にまたがって当たらないようにする
+{
+  const first = SEARCH.length;
+  for (let k = 0; k < core.n; k++) {
+    const sid = coreToStar.get(k);
+    if (sid && starById[sid].name) continue;   // 名前のある星は上で入れた（手で選んだ名前のない星は、ここで kind 'star' として入れる）
+    const name = starDes(core, k) || starCat(core, k); if (!name) continue;
+    const { keys, exact } = starSearchWords(k), cn = conName(CON_LIST[core.con[k]]);
+    SEARCH.push({ kind: sid ? 'star' : 'cstar', id: sid || k, name, label: T(cn + 'の星', 'Star in ' + cn), nn: normName(name), key: keys.map(normName).join('|'), exact: new Set(exact.map(normName)) });
+  }
+  // 同じ呼び名の星（はくちょう座61番星の A と B など）は、見分けられるよう番号を添える
+  const cnt = {}; for (let i = first; i < SEARCH.length; i++) cnt[SEARCH[i].name] = (cnt[SEARCH[i].name] || 0) + 1;
+  for (let i = first; i < SEARCH.length; i++) { const s = SEARCH[i], c = starCat(core, s.kind === 'star' ? starById[s.id].core : s.id); if (cnt[s.name] > 1 && c) s.label += T('・', ' · ') + c; }
+}
 
 function targetVec(t) {
   switch (t.kind) {
     case 'star': return starById[t.id].enu;
+    case 'cstar': return mulMV(lastM, [core.v[t.id * 3], core.v[t.id * 3 + 1], core.v[t.id * 3 + 2]]);
     case 'cons': return mulMV(lastM, consById[t.id].v);
     case 'ast': return mulMV(lastM, astById[t.id].v);
     case 'planet': return planetById[t.id].enu;
@@ -1400,7 +1445,7 @@ function renderSearch() {
   const box = $('searchRes'); box.textContent = '';
   let list = q ? SEARCH.filter(s => s.key.includes(q)) : SEARCH.filter(s => ['planet', 'moon', 'ast', 'probe'].includes(s.kind) || ['ori', 'sco', 'cyg'].includes(s.id));
   // 番号（C20・NGC 7000 など）や名前がぴったり合うもの → 名前の始まりが合うもの → そのほか の順
-  const rank = s => s.exact.has(q) ? 0 : normName(s.name).startsWith(q) ? 1 : 2;
+  const rank = s => s.exact.has(q) ? 0 : s.nn.startsWith(q) ? 1 : 2;
   if (q) list.sort((a, b) => rank(a) - rank(b));
   list = list.slice(0, 40);
   if (!list.length) { const d = document.createElement('div'); d.className = 'none'; d.textContent = T('見つかりませんでした', 'Nothing found'); box.append(d); return; }

@@ -3,7 +3,7 @@
 // ・写真（説明の写真・拡大したときの星雲など）：一度見たものだけ取っておく（版が変わっても残す）
 // ・ページ（index.html）：まずネットから取りに行き、3秒たっても返事がなければ取っておいたものを使う
 // VERSION は tools/bump-version.mjs が app.js の版と同じに書き換える
-const VERSION = '2026-12-02.3';
+const VERSION = '2026-12-02.4';
 const CORE = `core-${VERSION}`, MEDIA = 'media-1';
 const V = `?v=${VERSION}`;
 const CORE_FILES = [
