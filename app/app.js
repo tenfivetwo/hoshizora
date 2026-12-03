@@ -1,7 +1,7 @@
 'use strict';
 const tr = T;   // starFacts など T が別の意味で使われる場所用
 // 版の番号（公開する前に node tools/bump-version.mjs で上げる）
-const APP_VERSION = '2026-12-03.3';
+const APP_VERSION = '2026-12-03.4';
 // 星空ビュー（試作）本体
 const $ = id => document.getElementById(id);
 const cv = $('sky'), ctx = cv.getContext('2d');
@@ -68,7 +68,7 @@ let deep = null, deepLoading = false;
 function ensureDeep() {
   if (deep || deepLoading) return;
   deepLoading = true;
-  fetch('stars-deep.json?v=2026-12-03.3').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
+  fetch('stars-deep.json?v=2026-12-03.4').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
     .catch(() => { deepLoading = false; });
 }
 const view = { lim: 5.5, M: null };
@@ -1408,7 +1408,7 @@ document.querySelectorAll('#adjBar [data-adj]').forEach(b => b.addEventListener(
 let adjPrev = null;
 async function startAdjust() {
   closePanels(); hideSheet(); if (st.target) stopSeek();
-  adjPrev = { names: st.showNames, cons: st.showCons, cam: st.camera };
+  adjPrev = { names: st.showNames, cons: st.showCons, cam: st.camera, heading: st.headingOffset, camFov: st.camFov };
   st.showNames = true; updateViewButtons();
   document.body.classList.add('adjusting'); $('adjBar').classList.remove('hide');
   clearInterval(adjTimer); adjTimer = setInterval(updateAdjWarn, 500); updateAdjWarn();
@@ -1428,9 +1428,12 @@ function updateAdjWarn() {
 function endAdjust() {
   clearInterval(adjTimer); adjTimer = null;
   document.body.classList.remove('adjusting'); $('adjBar').classList.add('hide');
+  // 開いたときと値が同じなら「変更なし」と知らせる（何も変えていないのに保存したように見えないように）
+  const same = adjPrev && adjPrev.heading === st.headingOffset && adjPrev.camFov === st.camFov;
   if (adjPrev) { st.showNames = adjPrev.names; st.showCons = adjPrev.cons; updateViewButtons(); if (!adjPrev.cam && st.camera) stopCamera(); }
   adjPrev = null;
-  toast(T(`方角 ${fmtDeg(st.headingOffset)}・画角 ${st.camFov}° で残しました`, `Saved: heading ${fmtDeg(st.headingOffset)}, field of view ${st.camFov}°`));
+  toast(same ? T(`変更なし（方角 ${fmtDeg(st.headingOffset)}・画角 ${st.camFov}°）`, `No change (heading ${fmtDeg(st.headingOffset)}, field of view ${st.camFov}°)`)
+    : T(`方角 ${fmtDeg(st.headingOffset)}・画角 ${st.camFov}° で残しました`, `Saved: heading ${fmtDeg(st.headingOffset)}, field of view ${st.camFov}°`));
 }
 $('setAdjust').addEventListener('click', startAdjust);
 $('adjDone').addEventListener('click', endAdjust);
