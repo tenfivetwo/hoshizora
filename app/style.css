@@ -298,6 +298,10 @@ body.adjusting .bar, body.adjusting .where, body.adjusting .badge, body.adjustin
 .adjrow .bigthumb{--h:40px;margin:0}   /* 上下のスライダーの当たりが重ならない高さ */
 .adjrow button{flex:none;width:38px;height:34px;border-radius:10px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff;font-size:18px;padding:0}
 .adjbtns{display:flex;gap:8px;margin-top:6px}
+.adjwarn{font-size:11px;line-height:1.5;white-space:pre-line;margin:4px 0 0;padding:4px 8px;border-radius:8px;background:rgba(125,235,255,.1);color:#bff4ff}
+.adjwarn.bad{background:rgba(255,150,90,.15);color:#ffc9a8}
+.adjwarn.hide{display:none}
+.adjnorth:disabled{opacity:.4}
 .adjnorth{display:block;width:100%;margin-top:6px;height:38px;border-radius:19px;border:1px solid rgba(255,211,110,.7);background:rgba(255,211,110,.12);color:#ffd36e;font-size:13px;font-family:inherit}
 .adjbtns button{flex:1;height:38px;border-radius:19px;border:1px solid rgba(255,255,255,.22);background:none;color:#fff;font-size:13px;font-family:inherit}
 .adjbtns button.primary{background:#ffd36e;color:#1a1530;border:none;font-weight:bold;flex:1.4}
