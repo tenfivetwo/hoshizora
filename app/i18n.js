@@ -237,6 +237,8 @@ function applyStaticEnglish() {
   q('#bSearch').setAttribute('aria-label', 'Search the sky');
   q('#seekClose').setAttribute('aria-label', 'Stop searching');
   q('#sheetClose').setAttribute('aria-label', 'Close');
+  q('#ivClose').setAttribute('aria-label', 'Close');
+  q('#ivHint').textContent = 'Pinch to zoom in further';
   setFirstText(q('#searchPanel .ptitle'), 'Search the sky');
   q('#searchInput').placeholder = 'Part of a name (e.g. Vega, Jupiter, Voyager, M42)';
   setFirstText(q('#timePanel .ptitle'), 'Change the time ');

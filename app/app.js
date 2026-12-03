@@ -1,7 +1,7 @@
 'use strict';
 const tr = T;   // starFacts など T が別の意味で使われる場所用
 // 版の番号（公開する前に node tools/bump-version.mjs で上げる）
-const APP_VERSION = '2026-12-03.1';
+const APP_VERSION = '2026-12-03.2';
 // 星空ビュー（試作）本体
 const $ = id => document.getElementById(id);
 const cv = $('sky'), ctx = cv.getContext('2d');
@@ -68,7 +68,7 @@ let deep = null, deepLoading = false;
 function ensureDeep() {
   if (deep || deepLoading) return;
   deepLoading = true;
-  fetch('stars-deep.json?v=2026-12-03.1').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
+  fetch('stars-deep.json?v=2026-12-03.2').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
     .catch(() => { deepLoading = false; });
 }
 const view = { lim: 5.5, M: null };
@@ -1008,7 +1008,7 @@ function figPhoto(box, key, contain) {
   img.onerror = () => { box.textContent = ''; };
   const cred = document.createElement('div'); cred.className = 'cred';
   cred.textContent = T(`写真: ${c.author || '不明'} ／ ${c.license}（Wikimedia Commons）`, `Photo: ${c.author || 'unknown'} / ${c.license} (Wikimedia Commons)`);
-  box.append(img, cred);
+  box.append(zoomable(img, cred), cred);
 }
 function figDeep(box, o) {
   const meta = DEEP_IMAGES[o.id]; if (!meta) return;
@@ -1016,7 +1016,79 @@ function figDeep(box, o) {
   img.onerror = () => { box.textContent = ''; };
   const cred = document.createElement('div'); cred.className = 'cred';
   cred.textContent = T(`写真: ${DEEP_IMG_CREDIT[meta.survey]}（写真の幅 約${fmtArc(meta.fov * 60)}・北が上）`, `Image: ${DEEP_IMG_CREDIT[meta.survey].replace('（', ' (').replace('）', ')')} (width about ${fmtArc(meta.fov * 60)}, north up)`);
-  box.append(img, cred);
+  box.append(zoomable(img, cred), cred);
+}
+// ---- 説明の写真を押すと、画面いっぱいで見る ----
+//  2本指で広げる・ずらす、2回続けて押すと拡大／元に戻す、×・写真の外を押す・戻るキー（Esc）で閉じる
+function zoomable(img, cred) {
+  const wrap = document.createElement('div'); wrap.className = 'zoomhint';
+  wrap.innerHTML = '<span class="zbadge"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21M10.5 7.5v6M7.5 10.5h6"/></svg></span>';
+  wrap.prepend(img);
+  img.setAttribute('role', 'button'); img.setAttribute('aria-label', T('写真を大きく見る', 'View the photo larger'));
+  img.addEventListener('click', () => openImgView(img.src, cred.textContent));
+  return wrap;
+}
+const iv = { s: 1, x: 0, y: 0, pts: new Map(), start: null, lastTap: 0, moved: false };
+function ivApply() { $('ivImg').style.transform = `translate(calc(-50% + ${iv.x}px), calc(-50% + ${iv.y}px)) scale(${iv.s})`; }
+function ivClamp() {
+  iv.s = clamp(iv.s, 1, 6);
+  const im = $('ivImg'), mx = Math.max(0, (im.offsetWidth * iv.s - innerWidth) / 2 + 40), my = Math.max(0, (im.offsetHeight * iv.s - innerHeight) / 2 + 40);
+  if (iv.s === 1) { iv.x = 0; iv.y = 0; } else { iv.x = clamp(iv.x, -mx, mx); iv.y = clamp(iv.y, -my, my); }
+}
+function openImgView(src, credit) {
+  const im = $('ivImg');
+  iv.s = 1; iv.x = 0; iv.y = 0; iv.pts.clear(); iv.start = null; ivApply();
+  im.src = src; $('ivCred').textContent = credit || '';
+  // 小さな写真は、画面の幅（または高さ）いっぱいまで広げて出す
+  const fit = () => { const k = Math.min(innerWidth / im.naturalWidth, (innerHeight - 90) / im.naturalHeight); im.style.width = Math.round(im.naturalWidth * k) + 'px'; im.style.height = Math.round(im.naturalHeight * k) + 'px'; };
+  if (im.complete && im.naturalWidth) fit(); else im.onload = fit;
+  $('imgView').classList.remove('hide');
+}
+function closeImgView() { $('imgView').classList.add('hide'); iv.pts.clear(); }
+$('ivClose').addEventListener('click', closeImgView);
+addEventListener('keydown', e => { if (e.key === 'Escape' && !$('imgView').classList.contains('hide')) closeImgView(); });
+addEventListener('resize', () => { if (!$('imgView').classList.contains('hide')) { const im = $('ivImg'); if (im.naturalWidth) { const k = Math.min(innerWidth / im.naturalWidth, (innerHeight - 90) / im.naturalHeight); im.style.width = Math.round(im.naturalWidth * k) + 'px'; im.style.height = Math.round(im.naturalHeight * k) + 'px'; } ivClamp(); ivApply(); } });
+{
+  const v = $('imgView');
+  const pinch = () => { const [a, b] = [...iv.pts.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y), cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 }; };
+  const begin = () => { iv.start = { s: iv.s, x: iv.x, y: iv.y, ...(iv.pts.size >= 2 ? pinch() : (([p]) => ({ x0: p.x, y0: p.y }))([...iv.pts.values()])) }; };
+  v.addEventListener('pointerdown', e => {
+    if (e.target.id === 'ivClose') return;
+    v.setPointerCapture(e.pointerId); iv.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (iv.pts.size === 1) { iv.moved = false; iv.downAt = { x: e.clientX, y: e.clientY }; }
+    begin();
+  });
+  v.addEventListener('pointermove', e => {
+    if (!iv.pts.has(e.pointerId)) return;
+    iv.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (iv.downAt && Math.hypot(e.clientX - iv.downAt.x, e.clientY - iv.downAt.y) > 8) iv.moved = true;
+    const s0 = iv.start; if (!s0) return;
+    if (iv.pts.size >= 2) {
+      // 2本指：指の間の点を中心に広げる
+      const p = pinch(), cx0 = s0.cx - innerWidth / 2, cy0 = s0.cy - innerHeight / 2;
+      const ns = clamp(s0.s * p.d / Math.max(1, s0.d), 1, 6), k = ns / s0.s;
+      iv.s = ns; iv.x = (p.cx - innerWidth / 2) - (cx0 - s0.x) * k; iv.y = (p.cy - innerHeight / 2) - (cy0 - s0.y) * k;
+    } else if (iv.s > 1) { const p = [...iv.pts.values()][0]; iv.x = s0.x + p.x - s0.x0; iv.y = s0.y + p.y - s0.y0; }
+    ivClamp(); ivApply();
+  });
+  const up = e => {
+    if (!iv.pts.has(e.pointerId)) return;
+    iv.pts.delete(e.pointerId);
+    if (iv.pts.size) { begin(); return; }
+    iv.start = null;
+    if (iv.moved || e.type === 'pointercancel') return;
+    // 押しただけ：2回続けたら拡大／元に戻す。写真の外を1回なら閉じる
+    const now = performance.now(), r = $('ivImg').getBoundingClientRect();
+    const onImg = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+    if (now - iv.lastTap < 320) {
+      clearTimeout(iv.tapTimer); iv.lastTap = 0;
+      if (iv.s > 1) { iv.s = 1; } else { const k = 2.5; iv.s = k; iv.x = -(e.clientX - innerWidth / 2) * (k - 1); iv.y = -(e.clientY - innerHeight / 2) * (k - 1); }
+      ivClamp(); ivApply(); return;
+    }
+    iv.lastTap = now;
+    if (!onImg) { clearTimeout(iv.tapTimer); iv.tapTimer = setTimeout(closeImgView, 320); }
+  };
+  v.addEventListener('pointerup', up); v.addEventListener('pointercancel', up);
 }
 function setFigure(hit) {
   const box = $('sheetFig'); box.textContent = '';
