@@ -1,7 +1,7 @@
 'use strict';
 const tr = T;   // starFacts など T が別の意味で使われる場所用
 // 版の番号（公開する前に node tools/bump-version.mjs で上げる）
-const APP_VERSION = '2026-12-03.4';
+const APP_VERSION = '2026-12-13.1';
 // 星空ビュー（試作）本体
 const $ = id => document.getElementById(id);
 const cv = $('sky'), ctx = cv.getContext('2d');
@@ -68,7 +68,7 @@ let deep = null, deepLoading = false;
 function ensureDeep() {
   if (deep || deepLoading) return;
   deepLoading = true;
-  fetch('stars-deep.json?v=2026-12-03.4').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
+  fetch('stars-deep.json?v=2026-12-13.1').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
     .catch(() => { deepLoading = false; });
 }
 const view = { lim: 5.5, M: null };
@@ -747,6 +747,20 @@ function draw(M, jd) {
 
   drawISS(jd);   // 国際宇宙ステーション（iss.js）
 
+  // 流星群の放射点：出ている時期だけ印を出す（showers.js）
+  const dNow = new Date((jd - 2440587.5) * 86400000);
+  for (const sh of SHOWERS) {
+    if (!showerWindow(sh, dNow).active) continue;
+    const p = proj(mulMV(M, sh.v)); if (!onScreen(p, 40)) continue;
+    const [x, y] = p;
+    ctx.save(); ctx.strokeStyle = 'rgba(255,154,213,.9)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(x, y, 4, 0, 7); ctx.stroke();
+    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + 0.2; ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * 8, y + Math.sin(a) * 8); ctx.lineTo(x + Math.cos(a) * 15, y + Math.sin(a) * 15); ctx.stroke(); }
+    ctx.restore();
+    ctx.font = `bold 11px ${FONT}`; ctx.fillStyle = '#ff9ad5'; ctx.fillText(T(sh.ja.replace('流星群', '流星群の放射点'), sh.en + ' radiant'), x + 18, y + 4);
+    picks.push({ kind: 'shower', id: sh.id, x, y, r: 16, pri: 2.3 });
+  }
+
   // 選んだ天体の印
   drawTarget();
   const sp = selectedPoint();
@@ -1038,6 +1052,21 @@ function figMoon(box) {
   x.fill(); x.restore();
   x.font = `11px ${FONT}`; x.fillStyle = '#ffe7ad'; x.fillText(T(`いまの月（月齢 ${mi.age.toFixed(1)}）`, `The Moon now (age ${mi.age.toFixed(1)} days)`), 8, 16);
 }
+// 流星群の図：放射点から四方に流れ星が飛ぶようすを描く
+function figShower(box) {
+  const { x, w, h } = figCanvas(box), cx = w / 2, cy = h / 2;
+  const rays = [[-160, 0.55], [-120, 0.8], [-75, 0.6], [-30, 0.9], [15, 0.7], [60, 0.85], [105, 0.6], [150, 0.75], [195, 0.65]];
+  for (const [deg, k] of rays) {
+    const a = deg * D2R, r0 = h * 0.16 + h * 0.12 * k, r1 = r0 + h * 0.3 * k;
+    const g = x.createLinearGradient(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0, cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+    g.addColorStop(0, 'rgba(255,154,213,0)'); g.addColorStop(1, 'rgba(255,240,250,.95)');
+    x.strokeStyle = g; x.lineWidth = 2; x.beginPath(); x.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); x.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); x.stroke();
+  }
+  x.strokeStyle = '#ff9ad5'; x.lineWidth = 1.5; x.beginPath(); x.arc(cx, cy, 5, 0, 7); x.stroke();
+  x.font = `11px ${FONT}`; x.fillStyle = '#ffd0ec';
+  x.fillText(T('放射点', 'Radiant'), cx + 9, cy + 4);
+  x.fillStyle = '#ffe7ad'; x.fillText(T('流れ星は放射点から四方へ（線をのばすと1点に集まる）', 'Meteors fly out from the radiant (trace them back to one point)'), 8, 16);
+}
 const IMG_KEY = { voyager1: 'voyager', voyager2: 'voyager', pioneer10: 'pioneer', pioneer11: 'pioneer', M31: 'm31', M42: 'm42', M45: 'm45', LMC: 'magellan', SMC: 'magellan' };
 function figPhoto(box, key, contain) {
   const c = IMG_CREDITS[IMG_KEY[key] || key]; if (!c) return;
@@ -1136,6 +1165,7 @@ function setFigure(hit) {
     else if (hit.kind === 'cons') figChart(box, consById[hit.id].lines);
     else if (hit.kind === 'ast') figChart(box, astById[hit.id].lines);
     else if (hit.kind === 'moon') figMoon(box);
+    else if (hit.kind === 'shower') figShower(box);
     else if (hit.kind === 'probe') figPhoto(box, hit.id, true);
     else if (hit.kind === 'deep' && !IMG_CREDITS[IMG_KEY[hit.id]]) figDeep(box, deepById[hit.id]);
     else figPhoto(box, hit.id, false);   // 太陽・惑星・有名な星雲など
@@ -1212,6 +1242,9 @@ function showInfo(hit) {
     title = (nm || o.main) + (rest.length ? T(`（${rest.join('・')}）`, ` (${rest.join(', ')})`) : '');
     meta = `${T('明るさ', 'Magnitude')} ${o.mag != null ? o.mag.toFixed(1) + T('等', '') : '—'}${T('・大きさ 約', ' · size about ')}${fmtArc(o.maj)}<br>${where(o.enu || mulMV(lastM, o.v))}`;
     text = T(o.info.dja || o.typeInfo.dja, o.info.den || o.typeInfo.den);
+  } else if (hit.kind === 'shower') {
+    ({ kind, title, meta, text } = showerInfo(hit.id, lastNow));   // events.js
+    meta += '<br>' + where(mulMV(lastM, showerById[hit.id].v)).replace(T('いま', 'Now'), T('放射点の位置：いま', 'Radiant now:'));
   } else if (hit.kind === 'sun') {
     kind = T('恒星', 'Star'); title = T('太陽', 'The Sun');
     meta = `${where(sunEnu)}<br><span class="warn-sun">${T('本物の太陽は絶対に直接見ないでください。目を傷めます。', 'Never look directly at the real Sun. It will damage your eyes.')}</span>`;
@@ -1656,6 +1689,8 @@ deepData.forEach(o => {
   const nums = [...o.ids, ...pair, ...(o.cw || []).map(n => 'C' + n)];
   addSearch('deep', o.id, o.name, T(o.typeInfo.ja, o.typeInfo.en), [o.info.en || o.en || '', o.info.ja || '', o.id, o.cat || '', ...nums, ...(o.cw || []).map(n => 'Caldwell ' + n)].join(' '), nums);
 });
+// 流星群：選ぶと放射点へ案内する。「流星群」「流れ星」「ペルセウス」などで探せる
+SHOWERS.forEach(sh => addSearch('shower', sh.id, T(sh.ja, sh.en), T('流星群（放射点）', 'Meteor shower (radiant)'), [sh.en, sh.ja, sh.yomi, 'りゅうせいぐん 流星群 ながれぼし 流れ星 meteor shower'].join(' ')));
 // 名前のない星（普段表示している6.5等までの約8,900個）を、呼び名と HIP／HD 番号で。拡大したときだけの暗い星は入れない
 // 言葉どうしは「|」で区切り、「42 Cam」と「M42」のように別の言葉にまたがって当たらないようにする
 {
@@ -1684,7 +1719,7 @@ function targetVec(t) {
     case 'deep': return mulMV(lastM, deepById[t.id].v);
     case 'sun': return sunEnu;
     case 'moon': return moonEnu;
-    case 'radiant': return st.extraTarget ? mulMV(lastM, st.extraTarget.v) : null;   // 流星群の放射点（events.js）
+    case 'shower': return mulMV(lastM, showerById[t.id].v);   // 流星群の放射点（showers.js）
   }
   return null;
 }
@@ -1696,10 +1731,11 @@ function shortWhere(v) {
 function renderSearch() {
   const q = normName($('searchInput').value);
   const box = $('searchRes'); box.textContent = '';
-  let list = q ? SEARCH.filter(s => s.key.includes(q)) : SEARCH.filter(s => ['planet', 'moon', 'ast', 'probe', 'iss'].includes(s.kind) || ['ori', 'sco', 'cyg'].includes(s.id));
+  let list = q ? SEARCH.filter(s => s.key.includes(q)) : SEARCH.filter(s => ['planet', 'moon', 'ast', 'probe', 'iss'].includes(s.kind) || (s.kind === 'cons' && ['ori', 'sco', 'cyg'].includes(s.id)) || (s.kind === 'shower' && showerWindow(showerById[s.id], lastNow).active));   // 流星群は出ている時期だけ
   // 番号（C20・NGC 7000 など）や名前がぴったり合うもの → 名前の始まりが合うもの → そのほか の順
   const rank = s => s.exact.has(q) ? 0 : s.nn.startsWith(q) ? 1 : 2;
   if (q) list.sort((a, b) => rank(a) - rank(b));
+  else list.sort((a, b) => (b.kind === 'shower') - (a.kind === 'shower'));   // 出ている流星群は先頭に
   list = list.slice(0, 40);
   if (!list.length) { const d = document.createElement('div'); d.className = 'none'; d.textContent = T('見つかりませんでした', 'Nothing found'); box.append(d); return; }
   for (const s of list) {

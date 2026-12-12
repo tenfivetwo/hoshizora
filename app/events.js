@@ -78,16 +78,43 @@ const fmtDay = d => LANG === 'en' ? d.toLocaleDateString('en', { month: 'short',
 const fmtHM = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 
 // ---- これからの天文現象 ----
-// 流星群（毎年ほぼ同じ日。ピークは「ごろ」）
-const SHOWERS = [
-  { m: 1, d: 4, ja: 'しぶんぎ座流星群', en: 'Quadrantids', big: true, ra: 15.3, dec: 49.5 },
-  { m: 4, d: 22, ja: 'こと座流星群', en: 'Lyrids', ra: 18.1, dec: 33.3 },
-  { m: 5, d: 6, ja: 'みずがめ座η流星群', en: 'Eta Aquariids', ra: 22.5, dec: -1 },
-  { m: 8, d: 13, ja: 'ペルセウス座流星群', en: 'Perseids', big: true, ra: 3.2, dec: 58 },
-  { m: 10, d: 21, ja: 'オリオン座流星群', en: 'Orionids', ra: 6.3, dec: 16 },
-  { m: 11, d: 17, ja: 'しし座流星群', en: 'Leonids', ra: 10.2, dec: 22 },
-  { m: 12, d: 14, ja: 'ふたご座流星群', en: 'Geminids', big: true, ra: 7.5, dec: 32.5 },
-];
+// 流星群の一覧は showers.js
+// 極大の夜（翌日2時）の月明かり
+function showerMoonText(late) {
+  const illum = (1 - Math.cos(elong(late) * D2R)) / 2, mAlt = altAt(moonPrecise(late).vec, late);
+  return illum < 0.3 || mAlt < 0 ? T('月明かりは少なめ', 'little moonlight') : T(`月明かりあり（${Math.round(illum * 100)}%）`, `moonlit (${Math.round(illum * 100)}%)`);
+}
+// 流星群の説明（app.js の showInfo から呼ぶ）。date は表示している日時
+function showerInfo(id, date) {
+  const s = showerById[id], w = showerWindow(s, date), md = a => LANG === 'en' ? new Date(2001, a[0] - 1, a[1]).toLocaleDateString('en', { month: 'short', day: 'numeric' }) : `${a[0]}/${a[1]}`;
+  const ymd = d => LANG === 'en' ? d.toLocaleDateString('en', { year: 'numeric', month: 'short', day: 'numeric' }) : `${d.getFullYear()}年${d.getMonth() + 1}/${d.getDate()}`;
+  const days = Math.round((new Date(w.peak.getFullYear(), w.peak.getMonth(), w.peak.getDate()) - new Date(date.getFullYear(), date.getMonth(), date.getDate())) / 86400000);
+  const lines = [];
+  lines.push(T(`見られる期間 ${md(s.from)}〜${md(s.to)}ごろ・極大 ${md(s.peak)}ごろ`, `Active ${md(s.from)}–${md(s.to)} · peak around ${md(s.peak)}`));
+  if (w.active) lines.push(days > 0 ? T(`<b>いま出ている時期です</b>（極大まであと${days}日）`, `<b>Active now</b> (${days} day${days > 1 ? 's' : ''} to peak)`)
+    : days === 0 ? T('<b>今夜が極大ごろです</b>', '<b>Peak is around tonight</b>') : T(`<b>いま出ている時期です</b>（極大から${-days}日すぎ）`, `<b>Active now</b> (${-days} day${-days > 1 ? 's' : ''} after peak)`));
+  else lines.push(T(`次の極大は ${ymd(w.peak)}ごろ（あと${days}日）`, `Next peak around ${ymd(w.peak)} (in ${days} days)`));
+  const late = jdOf(new Date(w.peak.getFullYear(), w.peak.getMonth(), w.peak.getDate() + 1, 2, 0));
+  lines.push(T(`${w.peak.getFullYear()}年の極大の夜：${showerMoonText(late)}`, `Peak night ${w.peak.getFullYear()}: ${showerMoonText(late)}`));
+  lines.push(T(`1時間に見える数の目安：多いときで約${s.zhr}個（暗い空での理想の数。実際はその半分〜数分の一）`, `Hourly rate: up to about ${s.zhr} at best (ideal dark-sky figure; you will usually see a half to a few times fewer)`));
+  // 放射点がいつ昇るか（表示している日時からの24時間で）
+  const jd0 = jdOf(date), alt = t => altAt(s.v, t);
+  let rise = null, hi = -90, lo = 90;
+  for (let t = jd0; t <= jd0 + 1; t += 1 / 96) { const a = alt(t); hi = Math.max(hi, a); lo = Math.min(lo, a); if (rise == null && t > jd0 && alt(t - 1 / 96) < 0 && a >= 0) rise = bisect(alt, t - 1 / 96, t); }
+  const nowAlt = alt(jd0);
+  lines.push(hi < 0 ? T('放射点：この場所からは地平線の上に昇りません', 'Radiant: never rises from here')
+    : lo > 0 ? T('放射点：この場所では一日じゅう沈みません', 'Radiant: never sets from here')
+    : nowAlt >= 0 ? T('放射点：いま地平線の上にあります', 'Radiant: above the horizon now')
+    : rise ? T(`放射点が昇るのは ${fmtHM(dateOf(rise))}ごろ`, `Radiant rises around ${fmtHM(dateOf(rise))}`) : '');
+  lines.push(T(`母天体（ちりのもと）：${s.parent[0]}`, `Parent body: ${s.parent[1]}`));
+  return {
+    kind: T('流星群', 'Meteor shower') + (s.big ? T('・三大流星群のひとつ', ' · one of the big three') : ''),
+    title: T(s.ja, s.en),
+    meta: lines.filter(Boolean).join('<br>'),
+    text: T(s.dja + '流れ星は放射点から四方に、空のどこにでも流れます。放射点だけを見つめず、街明かりの少ない場所で空全体をながめましょう。目が暗さに慣れるまで15分ほどかかります。',
+      s.den + ' Meteors fly out from the radiant in every direction and can appear anywhere in the sky. Do not stare at the radiant: find a dark spot and watch the whole sky. Your eyes need about 15 minutes to adapt to the dark.'),
+  };
+}
 let EV_CACHE = null;
 function computeEvents(days = 120) {
   const key = `${st.lat.toFixed(1)},${st.lon.toFixed(1)}`, now = Date.now();
@@ -166,12 +193,11 @@ function computeEvents(days = 120) {
   // 流星群
   const y0 = dateOf(j0).getFullYear();
   for (const y of [y0, y0 + 1]) for (const s of SHOWERS) {
-    const peak = new Date(y, s.m - 1, s.d, 23, 0), jd = jdOf(peak);
+    const peak = new Date(y, s.peak[0] - 1, s.peak[1], 23, 0), jd = jdOf(peak);
     if (jd < j0 - 1 || jd > j1) continue;
-    const late = jdOf(new Date(y, s.m - 1, s.d + 1, 2, 0)), illum = (1 - Math.cos(elong(late) * D2R)) / 2, mAlt = altAt(moonPrecise(late).vec, late);
-    const moonTxt = illum < 0.3 || mAlt < 0 ? T('月明かりは少なめ', 'little moonlight') : T(`月明かりあり（${Math.round(illum * 100)}%）`, `moonlit (${Math.round(illum * 100)}%)`);
+    const late = jdOf(new Date(y, s.peak[0] - 1, s.peak[1] + 1, 2, 0)), moonTxt = showerMoonText(late);
     push(jd, late, 'meteor', T(`${s.ja}（極大ごろ）`, `${s.en} (near peak)`),
-      T(`${s.big ? '三大流星群のひとつ。' : ''}夜半から明け方が見ごろ・${moonTxt}。空全体をながめます`, `${s.big ? 'One of the big three. ' : ''}Best after midnight · ${moonTxt}. Watch the whole sky`), { kind: 'radiant', ra: s.ra, dec: s.dec, name: T(s.ja.replace('流星群', 'の放射点'), s.en + ' radiant') });
+      T(`${s.big ? '三大流星群のひとつ。' : ''}夜半から明け方が見ごろ・${moonTxt}。空全体をながめます`, `${s.big ? 'One of the big three. ' : ''}Best after midnight · ${moonTxt}. Watch the whole sky`), { kind: 'shower', id: s.id });
   }
   out.sort((a, b) => a.jd - b.jd);
   EV_CACHE = { key, at: now, list: out };
@@ -308,7 +334,6 @@ function goTo(target, jd, label) {
     toast(T(`時刻を ${fmtDay(dateOf(jd))} ${fmtHM(dateOf(jd))} にしました<br>「時間」→「いまに戻す」で戻ります`, `Time set to ${fmtDay(dateOf(jd))} ${fmtHM(dateOf(jd))}<br>Use Time → Now to return`));
   } else if (st.timeOffset) setOffset(0);
   if (!target) { closePanels(); return; }
-  if (target.kind === 'radiant') { st.extraTarget = { v: eqVec(target.ra, target.dec), name: target.name }; startSeek({ kind: 'radiant', id: 'radiant', name: target.name }); return; }
   const s = SEARCH.find(x => x.kind === target.kind && x.id === target.id) || { kind: target.kind, id: target.id, name: label || nameForHit(target) };
   startSeek(s);
 }
