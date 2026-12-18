@@ -1,7 +1,7 @@
 'use strict';
 const tr = T;   // starFacts など T が別の意味で使われる場所用
 // 版の番号（公開する前に node tools/bump-version.mjs で上げる）
-const APP_VERSION = '2026-12-18.2';
+const APP_VERSION = '2026-12-18.3';
 // 星空ビュー（試作）本体
 const $ = id => document.getElementById(id);
 const cv = $('sky'), ctx = cv.getContext('2d');
@@ -68,7 +68,7 @@ let deep = null, deepLoading = false;
 function ensureDeep() {
   if (deep || deepLoading) return;
   deepLoading = true;
-  fetch('stars-deep.json?v=2026-12-18.2').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
+  fetch('stars-deep.json?v=2026-12-18.3').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
     .catch(() => { deepLoading = false; });
 }
 const view = { lim: 5.5, M: null };
@@ -197,7 +197,7 @@ function deepImage(o) {
 // ---- 星座絵（ステラリウムの modern の絵。Stellarium's team、Free Art License） ----
 // 絵ごとに目印が3つ（絵の中の画素と、そこに来る星）ある。目印3つのまん中で空に接する平面を考え、
 // 絵の画素 → その平面（3点がぴったり重なるアフィン変換）→ 天球の向き、と写す。これで絵のどの点も空の向きが決まる
-const ART_ALPHA = 0.5, ART_TINT = [150, 182, 255];
+const ART_ALPHA = 0.5, ART_BELOW = 1, ART_TINT = [150, 182, 255];   // 濃さ・地平線より下の濃さ（空の何倍か）・色
 const artData = (typeof CONS_ART === 'undefined' ? [] : CONS_ART).map(([id, file, w, h, an]) => {
   const vs = an.map(a => eqVec(a[2], a[3]));
   const c = norm([vs[0][0] + vs[1][0] + vs[2][0], vs[0][1] + vs[1][1] + vs[2][1], vs[0][2] + vs[1][2] + vs[2][2]]);
@@ -247,7 +247,8 @@ function artImage(o) {
   return null;
 }
 // 画面に貼る。小さい絵は目印3つが重なるアフィン変換1回で、大きくてゆがみが目立つ絵は 4×4 に分けた三角形ごとに貼る
-// 絵は下書き（artLayer）に描き、地平線より下を消してから、半分透かして空に重ねる（地面は少し透けるので、地面ごしに絵が見えないように）
+// 絵は下書き（artLayer）に描き、半分透かして空に重ねる。地平線より下の絵も、星や線と同じ濃さで描き、上に地面の色が重なってうっすら見える（2026-12-18 利用者の希望）。
+// ART_BELOW を 1 より小さくすると、地平線より下だけさらに薄くできる（粗い格子の目かくしを使う）
 const artLayer = document.createElement('canvas'), actx = artLayer.getContext('2d');
 const artMask = document.createElement('canvas'), amctx = artMask.getContext('2d');
 // 分けて貼る絵は、いったん別の下書き（artPiece）に「置きかえ（copy）」で描く。三角形どうしの重なった縁が二重に濃くならず、継ぎ目が見えない
@@ -261,7 +262,6 @@ function drawConsArt(M) {
   for (const o of artData) {
     const ce = mulMV(M, o.c);
     if (Math.acos(clamp(dot(ce, V.F), -1, 1)) > halfDiag + o.radius) continue;   // 画面の外
-    if (ce[2] < -Math.sin(o.radius)) continue;                                   // 全部が地平線の下
     const img = artImage(o); if (!img) continue;
     const at = (x, y) => proj(mulMV(M, artVec(o, x, y)));
     // まず四すみ・まん中の3点だけで、1回のアフィン変換で足りるかを調べる（ずれが2画素未満なら足りる）
@@ -315,17 +315,19 @@ function drawConsArt(M) {
     }
   }
   if (!drawn) return;
-  // 地平線より下を消す（地面と同じ粗い格子で空か地面かを調べ、なめらかに広げて使う）
-  const mw = 64, mh = Math.max(32, Math.round(64 * H / W));
-  if (artMask.width !== mw || artMask.height !== mh) { artMask.width = mw; artMask.height = mh; }
-  const md = amctx.createImageData(mw, mh), d = md.data;
-  for (let j = 0; j < mh; j++) for (let i = 0; i < mw; i++) {
-    const v = unproj((i + 0.5) / mw * W, (j + 0.5) / mh * H);
-    d[(j * mw + i) * 4 + 3] = clamp((v[2] + 0.01) / 0.02, 0, 1) * 255;
+  if (ART_BELOW < 1) {
+    // 地平線より下は濃さを ART_BELOW 倍に（地面と同じ粗い格子で空か地面かを調べ、なめらかに広げて使う）
+    const mw = 64, mh = Math.max(32, Math.round(64 * H / W));
+    if (artMask.width !== mw || artMask.height !== mh) { artMask.width = mw; artMask.height = mh; }
+    const md = amctx.createImageData(mw, mh), d = md.data;
+    for (let j = 0; j < mh; j++) for (let i = 0; i < mw; i++) {
+      const v = unproj((i + 0.5) / mw * W, (j + 0.5) / mh * H);
+      d[(j * mw + i) * 4 + 3] = (ART_BELOW + (1 - ART_BELOW) * clamp((v[2] + 0.01) / 0.02, 0, 1)) * 255;
   }
   amctx.putImageData(md, 0, 0);
   actx.save(); actx.setTransform(1, 0, 0, 1, 0, 0); actx.globalCompositeOperation = 'destination-in'; actx.imageSmoothingEnabled = true;
   actx.drawImage(artMask, 0, 0, artLayer.width, artLayer.height); actx.restore();
+  }
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = ART_ALPHA; ctx.drawImage(artLayer, 0, 0); ctx.restore();
 }
 const MW = makeMilkyWay(3600);
@@ -671,7 +673,7 @@ function draw(M, jd) {
   }
   ctx.globalAlpha = 1;
 
-  // 星座絵（星・星座の線より下に描く。地平線より下は、あとで地面がかくす）
+  // 星座絵（星・星座の線より下に描く。地平線より下は薄くして、その上に地面を重ねる）
   if (st.showArt) drawConsArt(M);
 
   // 星雲・星団・銀河：小さく見えるうちは楕円の印、拡大して大きく見えると写真で形を見せる
@@ -1822,7 +1824,7 @@ planetData.forEach(p => addSearch('planet', p.id, p.name, T('惑星', 'Planet'),
 probeData.forEach(p => addSearch('probe', p.id, p.name, T('探査機', 'Spacecraft'), (PROBE_EN[p.id] || [''])[0]));
 addSearch('iss', 'iss', T('国際宇宙ステーション（ISS）', 'International Space Station (ISS)'), T('人工衛星', 'Satellite'), 'iss アイエスエス こくさいうちゅうすてーしょん きぼう kibo 宇宙ステーション space station', ['ISS', '国際宇宙ステーション', 'きぼう']);
 ASTERISMS.forEach(a => addSearch('ast', a.id, a.name, T('星の並び', 'Asterism'), (AST_EN[a.id] || [''])[0]));
-CONSTELLATIONS.forEach(c => addSearch('cons', c.id, c.name, T('星座', 'Constellation'), (CONS_EN[c.id] || [''])[0]));
+CONSTELLATIONS.forEach(c => addSearch('cons', c.id, c.name, T('星座', 'Constellation'), (CONS_EN[c.id] || [c.words || ''])[0]));   // cons-lines.js で足した星座は、学名・英語の意味・略号でも探せる
 starData.filter(s => s.name).forEach(s => {
   const w = s.core != null ? starSearchWords(s.core) : { keys: [], exact: [] };   // ベテルギウスは「オリオン座α星」「HIP 27989」でも
   addSearch('star', s.id, s.name, consOf[s.id] ? T(consOf[s.id].name + 'の星', 'Star in ' + consOf[s.id].name) : T('恒星', 'Star'), (STAR_NAME_EN[s.id] || '') + '|' + w.keys.join('|'), w.exact);
