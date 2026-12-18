@@ -1,6 +1,6 @@
 'use strict';
 // 今夜の見どころ・これからの天文現象・見たものの記録・はじめての案内（app.js のあとに読み込む）
-// 計算はすべてこのスマホの中で行う（ネットを使うのは、ISS の軌道データを取ってくるときだけ：iss.js）。時刻・方角は目安
+// 計算はすべてこのスマホの中で行う（ネットを使うのは、ISS と彗星の軌道データを取ってくるときだけ：iss.js・comets.js）。時刻・方角は目安
 
 // ---- 月（くわしい式：Meeus『Astronomical Algorithms』47章の主な項。誤差は約0.01°） ----
 // 天文現象（月食・日食・接近）を探すのに使う。黄経・黄緯は J2000 の分点にそろえる（惑星の位置と比べるため）
@@ -273,6 +273,11 @@ function computeTonight() {
   // ISS の見える通過（これから12時間）
   const ps = issPasses().find(p => p.t1 < jdOf(new Date()) + 0.5 && p.topAlt >= 20);
   if (ps) items.push({ score: 98, target: { kind: 'iss', id: 'iss' }, pass: ps, name: T(`ISS（国際宇宙ステーション）が通過 ${fmtHM(dateOf(ps.t1))}`, `ISS pass at ${fmtHM(dateOf(ps.t1))}`), text: issPassText(ps) });
+  // 彗星（予想8等より明るく、空の暗い時間に高さ10°より上・太陽から20°より離れているもの）
+  for (const c of brightComets(jd, 8)) {
+    const g = cometGeo(c, jd), w = where(g.vec);
+    if (w.alt > 10 && sepDeg(g.vec, sunPrecise(jd).vec) > 20) items.push({ score: 97 - g.mag, target: { kind: 'comet', id: c.id }, name: T(c.ja, c.en), text: T(`彗星。予想 約${g.mag.toFixed(1)}等（${cometSeeText(g.mag)}）。`, `A comet, predicted about ${g.mag.toFixed(1)} mag (${cometSeeText(g.mag)}). `) + w.txt });
+  }
   items.sort((a, b) => b.score - a.score);
   // 同じ天体が2回出ないように（接近と惑星）
   const seen = new Set(), list = [];
@@ -285,11 +290,12 @@ const LOG_KEY = 'hoshizora.log';
 let LOG = {};
 try { LOG = JSON.parse(localStorage.getItem(LOG_KEY) || '{}') || {}; } catch (e) { LOG = {}; }
 const saveLog = () => { try { localStorage.setItem(LOG_KEY, JSON.stringify(LOG)); } catch (e) { toast(T('記録を保存できませんでした', 'Could not save your log')); } };
-const LOGGABLE = ['star', 'planet', 'moon', 'deep', 'cons', 'ast', 'iss'];
+const LOGGABLE = ['star', 'planet', 'moon', 'deep', 'cons', 'ast', 'iss', 'comet'];
 function nameForHit(h) {
   switch (h.kind) {
     case 'star': return starById[h.id]?.name || h.id; case 'planet': return PLANET_NAME(h.id); case 'moon': return T('月', 'Moon');
     case 'iss': return T('国際宇宙ステーション（ISS）', 'International Space Station (ISS)');
+    case 'comet': return cometById[h.id] ? T(cometById[h.id].ja, cometById[h.id].en) : T(`彗星 ${cometIdName(h.id)}`, `Comet ${cometIdName(h.id)}`);
     case 'deep': return deepById[h.id]?.name || h.id; case 'cons': return consById[h.id]?.name || h.id; case 'ast': return astById[h.id]?.name || h.id;
   }
   return h.id;
@@ -383,6 +389,64 @@ function renderIss(box, note) {
   lab.append(c, T(' 電波のあるときに自動で更新する', ' Update automatically when online')); box.append(lab);
   note((has ? T('いまのデータ：', 'Current data: ') + issAgeText() + T('。', '. ') : '') + T('データは CelesTrak（celestrak.org）から取ってきます。あなたの場所は送りませんが、ふつうのサイトを見るときと同じように、相手には IP アドレスなどが伝わります。取りに行けるのは2時間に1回までです。時刻は目安で、ISS が軌道を変えるとずれます', 'Data comes from CelesTrak (celestrak.org). Your location is not sent, but as with any website your IP address is visible to it. Data can be requested once every 2 hours. Times are estimates and shift when the ISS changes its orbit'));
 }
+// ---- 彗星（comets.js のデータから） ----
+function onCometsChanged() { if (typeof tab !== 'undefined' && !$('tonightPanel').classList.contains('hide') && tab !== 'log') renderTab(); }
+async function cometGet() {
+  const p = fetchComets(); renderTab();
+  const r = await p;
+  const min = Math.ceil(cometWaitLeft() / 60000), left = min >= 60 ? T(`約${Math.ceil(min / 60)}時間`, `about ${Math.ceil(min / 60)} h`) : T(`約${min}分`, `about ${min} min`);
+  toast({ ok: T(`彗星の軌道データを取ってきました（${comets.list.length}個）`, `Comet orbit data updated (${comets.list.length} comets)`),
+    wait: T(`続けて取りに行くことはできません。あと${left}お待ちください`, `Please wait ${left} before requesting again`),
+    offline: T('つながりませんでした。電波のあるところで、もう一度押してください', 'Could not connect. Please try again when you are online'),
+    down: T('取得先（小惑星センター）が混み合っているか、不具合が起きているようです。20分ほどたってから、もう一度押してください', 'The source (Minor Planet Center) is busy or having problems. Please try again in about 20 minutes'),
+    bad: T('データを受け取れませんでした。しばらくたってから、もう一度押してください', 'Could not get valid data. Please try again later'), busy: '' }[r] || '');
+  if (tab === 'comet' && !$('tonightPanel').classList.contains('hide')) renderTab();
+}
+// その日の夜で、彗星がいちばん高く見える時刻（空が暗い間。なければ薄明の間、それもなければ null）
+function cometNight(c, jd) {
+  const d = dateOf(jd), j0 = jdOf(new Date(d.getFullYear(), d.getMonth(), d.getDate(), 16, 0));
+  let best = null;
+  for (const lim of [-12, -6]) {
+    for (let t = j0; t < j0 + 16 / 24; t += 1 / 48) {
+      if (sunAlt(t) > lim) continue;
+      const a = azAltAt(cometGeo(c, t).vec, t).alt;
+      if (a > 5 && (!best || a > best.alt)) best = { jd: t, alt: a };
+    }
+    if (best) return best.jd;
+  }
+  return null;
+}
+function renderComets(box, note) {
+  const jd = jdOf(new Date()), has = comets.list.length > 0;
+  const desc = (b, t) => { const x = document.createElement('div'); x.className = 'tdesc'; x.textContent = t; b.querySelector('span').append(x); };
+  if (has && cometUsable(jd)) {
+    const now = brightComets(jd), sun = sunPrecise(jd).vec;
+    note(now.length ? T('いま見える明るさの彗星（明るさは予想。押すと矢印で案内します）', 'Comets bright enough to see now (predicted brightness; tap to be guided)') : T('いま、予想で12等より明るい彗星はありません', 'No comets are predicted to be brighter than magnitude 12 right now'));
+    for (const c of now) {
+      const g = cometGeo(c, jd), w = azAltAt(g.vec, jd), near = sepDeg(g.vec, sun) < 25;
+      const b = row(`${cometRate(g.mag)} ${T(c.ja, c.en)}`, '', T(`約${g.mag.toFixed(1)}等`, `~${g.mag.toFixed(1)} mag`), () => goTo({ kind: 'comet', id: c.id }));
+      desc(b, cometSeeText(g.mag) + T('・', ' · ') + (w.alt > 0 ? T(`いま${dirName(w.az)}の空・高さ${Math.round(w.alt)}°`, `now ${dirName(w.az)}, alt ${Math.round(w.alt)}°`) : T('いまは地平線の下', 'now below the horizon')) + (near ? T('・太陽に近く、見えにくい', ' · close to the Sun, hard to see') : ''));
+      box.append(b);
+    }
+    const soon = upcomingComets(jd).filter(x => !now.includes(x.c) && x.jd > jd + 3);
+    if (soon.length) {
+      note(T('これから1年で明るくなりそうな彗星（いちばん明るくなるころ。押すとその夜の空で案内します）', 'Comets that may brighten within a year (around their brightest; tap to be guided on that night)'));
+      for (const x of soon) {
+        const b = row(`${cometRate(x.mag)} ${T(x.c.ja, x.c.en)}`, '', T(`${fmtDay(dateOf(x.jd))}ごろ`, `around ${fmtDay(dateOf(x.jd))}`), () => { const t = cometNight(x.c, x.jd); if (t == null) toast(T('その夜は、空が暗い間に地平線の上に出てきません', 'It does not rise above the horizon while the sky is dark that night')); goTo({ kind: 'comet', id: x.c.id }, t == null ? x.jd : t); });
+        desc(b, T(`予想 約${x.mag.toFixed(1)}等`, `predicted about ${x.mag.toFixed(1)} mag`) + (x.elong < 25 ? T('・そのころは太陽に近く、見えにくい', ' · close to the Sun then, hard to see') : ''));
+        box.append(b);
+      }
+    }
+    note(T('◎ 空の暗い所なら肉眼でも　○ 双眼鏡で　△ 望遠鏡で。彗星の明るさの予想はよく外れます（数等明るくなることも、暗いままのことも）', '◎ naked eye under dark skies　○ binoculars　△ telescope. Comet brightness predictions are often off by several magnitudes'));
+  } else if (has) note(cometNoData());
+  else note(T('いま空にある彗星（ほうき星）の位置と明るさの予想を、このスマホの中で計算します。そのための「軌道データ」（約1,000個分・約170KB）を、電波のあるところで取ってきてください。取ってきたあとは、電波がなくても使えます', 'This app computes where comets are and how bright they may be. First get the orbit data (about 1,000 comets, about 170 KB) while you are online; after that it works offline'));
+  if (has && cometAge() >= COMET_WARN_DAYS) { const d = document.createElement('div'); d.className = 'tnote hotnote'; d.textContent = T(`彗星の軌道データが約${Math.floor(cometAge())}日前のものです。新しく見つかった彗星を入れるため、更新してください`, `Comet data is about ${Math.floor(cometAge())} days old. Update it to include newly found comets`); box.append(d); }
+  const io = document.createElement('div'); io.className = 'logio';
+  const b = document.createElement('button'); b.disabled = comets.busy;
+  b.textContent = comets.busy ? T('取ってきています…', 'Getting data…') : has ? T('軌道データを更新する', 'Update orbit data') : T('軌道データを取ってくる', 'Get orbit data');
+  b.addEventListener('click', cometGet); io.append(b); box.append(io);
+  note((has ? T('いまのデータ：', 'Current data: ') + cometAgeText() + T('。', '. ') : '') + (comets.src === 'bundle' ? T('新しく見つかった彗星を入れたいときは「更新する」を押すと、最新のデータを取ってきます。', 'Tap Update to get the latest data, including newly found comets. ') : '') + T('データは国際天文学連合の小惑星センター（minorplanetcenter.net）のものです。取ってくるときは、あなたの場所は送りませんが、ふつうのサイトを見るときと同じように、相手には IP アドレスなどが伝わります。取りに行けるのは6時間に1回までです', 'Data is from the IAU Minor Planet Center (minorplanetcenter.net). When fetching, your location is not sent, but as with any website your IP address is visible to it. Data can be requested once every 6 hours'));
+}
 function row(name, sub, small, onClick) {
   const b = document.createElement('button');
   const left = document.createElement('span'); left.textContent = name;
@@ -397,6 +461,7 @@ function renderTab() {
   const box = $('tnBody'); box.textContent = '';
   const note = t => { const d = document.createElement('div'); d.className = 'tnote'; d.textContent = t; box.append(d); };
   if (tab === 'iss') renderIss(box, note);
+  else if (tab === 'comet') renderComets(box, note);
   else if (tab === 'tonight') {
     const r = computeTonight();
     if (issStale()) box.append(row(issStaleText(), '', '', () => { tab = 'iss'; renderTab(); }));
@@ -444,7 +509,7 @@ function exportLog() {
   const d = new Date(), name = `hoshizora-log-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}.json`;
   saveOrShare(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }), name, T('星空ビューの記録', 'Hoshizora View log'));
 }
-const LOG_KEY_RE = /^(star|planet|moon|deep|cons|ast|iss):[A-Za-z0-9_\-]{1,40}$/;
+const LOG_KEY_RE = /^(star|planet|moon|deep|cons|ast|iss|comet):[A-Za-z0-9_\-]{1,40}$/;
 function importLog(text) {
   let data; try { data = JSON.parse(text); } catch (e) { data = null; }
   if (!data || data.app !== 'hoshizora' || data.type !== 'log' || typeof data.log !== 'object' || !data.log) { toast(T('星空ビューの記録のファイルではないようです', 'This does not look like a Hoshizora View log file')); return; }

@@ -231,7 +231,7 @@ function applyStaticEnglish() {
   q('#disc').textContent = 'The author accepts no responsibility for any accident, injury or damage that occurs while using this app. Positions and information shown are approximate.';
   q('#goText').textContent = 'Please read carefully…';
   q('.warn .note').innerHTML = 'Uses your location and the phone\'s orientation (motion sensors).<br>The camera is used only when you tap “Camera”.';
-  const btn = { bView: 'Display', bPause: 'Pause', bCons: 'Constellations', bNames: 'Star names', bCam: 'Camera', bTime: 'Time', bSet: 'Settings' };
+  const btn = { bView: 'Display', bPause: 'Pause', bCons: 'Constellations', bArt: 'Figures', bNames: 'Star names', bCam: 'Camera', bTime: 'Time', bSet: 'Settings' };
   q('#pausedChip').textContent = 'Paused';
   for (const [id, t] of Object.entries(btn)) { const s = q(`#${id} span`); if (s) s.textContent = t; }
   q('#bSearch').setAttribute('aria-label', 'Search the sky');
@@ -261,7 +261,7 @@ function applyStaticEnglish() {
   q('#adjReset').textContent = 'Reset heading'; q('#adjDone').textContent = 'Done';
   q('#bTonight').setAttribute('aria-label', 'Highlights');
   q('#bShot').setAttribute('aria-label', 'Save the screen as an image');
-  const tabs = { tonight: 'Tonight', events: 'Coming up', iss: 'ISS', log: 'My log' };
+  const tabs = { tonight: 'Tonight', events: 'Coming up', iss: 'ISS', comet: 'Comets', log: 'My log' };
   document.querySelectorAll('#tonightPanel [data-tab]').forEach(b => { b.textContent = tabs[b.dataset.tab]; });
   q('#tcTitle').textContent = 'Tonight’s highlights';
   q('#tcMore').textContent = 'More (upcoming events · my log)';
@@ -276,6 +276,8 @@ function applyStaticEnglish() {
     '<li><b>Nebula & galaxy images when zoomed</b>: Pan-STARRS1 (PS1 Science Consortium / MAST, STScI); southern sky and bright nebulae from the Digitized Sky Survey (STScI/NASA, <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA</a>, non-commercial only). Cutouts via CDS hips2fits</li>',
     '<li><b>Spacecraft positions</b>: computed from NASA/JPL Horizons System data (<a href="https://ssd.jpl.nasa.gov/horizons/" target="_blank" rel="noopener">ssd.jpl.nasa.gov/horizons</a>)</li>',
     '<li><b>International Space Station (ISS)</b>: orbit data from CelesTrak (<a href="https://celestrak.org/" target="_blank" rel="noopener">celestrak.org</a>), downloaded only when you ask for it under Highlights → ISS. Position computed with SGP4 (published formulas, Spacetrack Report No. 3 and later)</li>',
+    '<li><b>Comets</b>: orbital elements from the IAU Minor Planet Center (<a href="https://www.minorplanetcenter.net/" target="_blank" rel="noopener">minorplanetcenter.net</a>), bundled with the app as of its release; the latest data is downloaded only when you tap Update under Highlights → Comets. This research has made use of data provided by the International Astronomical Union\'s Minor Planet Center. Positions are two-body orbits (universal variables); brightness is a rough prediction from the magnitude parameters in the data</li>',
+    '<li><b>Constellation figures</b>: the “modern” illustrations from Stellarium (by Stellarium’s team, <a href="https://github.com/Stellarium/stellarium/tree/master/skycultures/modern" target="_blank" rel="noopener">source</a>) under the <a href="https://artlibre.org/licence/lal/en/" target="_blank" rel="noopener">Free Art License 1.3</a>. Modified for display: rotated, scaled and warped to fit the stars, tinted blue and shown half-transparent (the image files themselves are unchanged). The anchor data that fits each figure to the stars is also by Stellarium’s team (<a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>), with star positions replaced by the star data above</li>',
     '<li><b>Planet positions</b>: computed from JPL approximate orbital elements (E. M. Standish)</li>',
     '<li><b>Magnetic declination (heading correction)</b>: computed from the World Magnetic Model 2025 (NOAA NCEI / British Geological Survey, <a href="https://www.ncei.noaa.gov/products/world-magnetic-model" target="_blank" rel="noopener">source</a>)</li>',
     '<li><b>Eclipses and lunar conjunctions</b>: computed from the lunar theory in J. Meeus, Astronomical Algorithms (main terms). Times are approximate</li>',

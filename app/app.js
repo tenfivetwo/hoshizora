@@ -1,7 +1,7 @@
 'use strict';
 const tr = T;   // starFacts など T が別の意味で使われる場所用
 // 版の番号（公開する前に node tools/bump-version.mjs で上げる）
-const APP_VERSION = '2026-12-13.1';
+const APP_VERSION = '2026-12-18.1';
 // 星空ビュー（試作）本体
 const $ = id => document.getElementById(id);
 const cv = $('sky'), ctx = cv.getContext('2d');
@@ -13,7 +13,7 @@ const st = {
   lat: 35.68, lon: 139.77, locSrc: T('仮：東京', 'default: Tokyo'),
   timeOffset: 0,          // 分
   fov: BASEFOV,           // 縦の視野（度）
-  showCons: false, showNames: false, camera: false,
+  showCons: false, showNames: false, showArt: false, camera: false,
   headingOffset: 0, camFov: 65, stab: 'mid',
   decl: 0,                // 磁気の北と真北のずれ（度、東が＋）。現在地から世界磁気モデルで計算する
   sensor: 'none',         // none / abs（北が分かる）/ ios / rel（北が分からない）/ drag（センサーなし）
@@ -68,7 +68,7 @@ let deep = null, deepLoading = false;
 function ensureDeep() {
   if (deep || deepLoading) return;
   deepLoading = true;
-  fetch('stars-deep.json?v=2026-12-13.1').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
+  fetch('stars-deep.json?v=2026-12-18.1').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
     .catch(() => { deepLoading = false; });
 }
 const view = { lim: 5.5, M: null };
@@ -192,6 +192,140 @@ function deepImage(o) {
     im.src = meta.file + '?v=' + APP_VERSION;
   }
   return null;
+}
+
+// ---- 星座絵（ステラリウムの modern の絵。Stellarium's team、Free Art License） ----
+// 絵ごとに目印が3つ（絵の中の画素と、そこに来る星）ある。目印3つのまん中で空に接する平面を考え、
+// 絵の画素 → その平面（3点がぴったり重なるアフィン変換）→ 天球の向き、と写す。これで絵のどの点も空の向きが決まる
+const ART_ALPHA = 0.5, ART_TINT = [150, 182, 255];
+const artData = (typeof CONS_ART === 'undefined' ? [] : CONS_ART).map(([id, file, w, h, an]) => {
+  const vs = an.map(a => eqVec(a[2], a[3]));
+  const c = norm([vs[0][0] + vs[1][0] + vs[2][0], vs[0][1] + vs[1][1] + vs[2][1], vs[0][2] + vs[1][2] + vs[2][2]]);
+  const e1 = norm(cross(Math.abs(c[2]) > 0.99 ? [1, 0, 0] : [0, 0, 1], c)), e2 = cross(c, e1);
+  const P = vs.map(v => { const d = dot(v, c); return [dot(v, e1) / d, dot(v, e2) / d]; });
+  // 平面の u = a x + b y + e、w = c x + d y + f（x, y は絵の画素）を、目印3つから解く
+  const [[x0, y0], [x1, y1], [x2, y2]] = an, det = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
+  const sol = k => {
+    const q0 = P[0][k], q1 = P[1][k], q2 = P[2][k];
+    const a = ((q1 - q0) * (y2 - y0) - (q2 - q0) * (y1 - y0)) / det, b = ((x1 - x0) * (q2 - q0) - (x2 - x0) * (q1 - q0)) / det;
+    return [a, b, q0 - a * x0 - b * y0];
+  };
+  const o = { id, file, w, h, c, e1, e2, U: sol(0), Wp: sol(1), state: 0, img: null, used: 0, grid: {} };
+  // 絵の四すみまでの角度（見えているかの判定に使う）
+  o.radius = Math.max(...[[0, 0], [w, 0], [0, h], [w, h]].map(([x, y]) => Math.acos(clamp(dot(artVec(o, x, y), c), -1, 1))));
+  return o;
+});
+function artVec(o, x, y) {
+  const u = o.U[0] * x + o.U[1] * y + o.U[2], w = o.Wp[0] * x + o.Wp[1] * y + o.Wp[2];
+  return norm([o.c[0] + u * o.e1[0] + w * o.e2[0], o.c[1] + u * o.e1[1] + w * o.e2[1], o.c[2] + u * o.e1[2] + w * o.e2[2]]);
+}
+// 絵は見えたときに読み込む。白黒の絵の明るさを「透けぐあい」にして、星空になじむ色をつけておく（黒い所は透明になる）
+let artFrame = 0;
+function artImage(o) {
+  o.used = artFrame;
+  if (o.state === 2) return o.img;
+  if (o.state === 0) {
+    o.state = 1;
+    const im = new Image();
+    im.onload = () => {
+      const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight;
+      const x = c.getContext('2d'); x.drawImage(im, 0, 0);
+      try {
+        const data = x.getImageData(0, 0, c.width, c.height), px = data.data;
+        for (let i = 0; i < px.length; i += 4) { const l = Math.max(px[i], px[i + 1], px[i + 2]) * px[i + 3] / 255; px[i] = ART_TINT[0]; px[i + 1] = ART_TINT[1]; px[i + 2] = ART_TINT[2]; px[i + 3] = l; }
+        x.putImageData(data, 0, 0);
+      } catch (e) { o.state = 3; return; }
+      o.img = c; o.state = 2;
+      // 読み込んだ絵が多くなったら、しばらく使っていないものから手放す（スマホの記憶を使いすぎないように）
+      const held = artData.filter(a => a.state === 2);
+      if (held.length > 24) held.sort((p, q) => p.used - q.used).slice(0, held.length - 24).forEach(a => { a.img = null; a.state = 0; });
+    };
+    im.onerror = () => { o.state = 3; };
+    im.src = 'img/cons/' + o.file + '?v=' + APP_VERSION;
+  }
+  return null;
+}
+// 画面に貼る。小さい絵は目印3つが重なるアフィン変換1回で、大きくてゆがみが目立つ絵は 4×4 に分けた三角形ごとに貼る
+// 絵は下書き（artLayer）に描き、地平線より下を消してから、半分透かして空に重ねる（地面は少し透けるので、地面ごしに絵が見えないように）
+const artLayer = document.createElement('canvas'), actx = artLayer.getContext('2d');
+const artMask = document.createElement('canvas'), amctx = artMask.getContext('2d');
+// 分けて貼る絵は、いったん別の下書き（artPiece）に「置きかえ（copy）」で描く。三角形どうしの重なった縁が二重に濃くならず、継ぎ目が見えない
+const artPiece = document.createElement('canvas'), apctx = artPiece.getContext('2d');
+function drawConsArt(M) {
+  artFrame++;
+  if (artLayer.width !== cv.width || artLayer.height !== cv.height) { artLayer.width = artPiece.width = cv.width; artLayer.height = artPiece.height = cv.height; }
+  actx.setTransform(DPR, 0, 0, DPR, 0, 0); actx.clearRect(0, 0, W, H);
+  let drawn = 0;
+  const halfDiag = Math.atan(Math.tan(curFov() / 2 * D2R) * Math.hypot(W, H) / H);
+  for (const o of artData) {
+    const ce = mulMV(M, o.c);
+    if (Math.acos(clamp(dot(ce, V.F), -1, 1)) > halfDiag + o.radius) continue;   // 画面の外
+    if (ce[2] < -Math.sin(o.radius)) continue;                                   // 全部が地平線の下
+    const img = artImage(o); if (!img) continue;
+    const at = (x, y) => proj(mulMV(M, artVec(o, x, y)));
+    // まず四すみ・まん中の3点だけで、1回のアフィン変換で足りるかを調べる（ずれが2画素未満なら足りる）
+    const a = at(0, 0), b = at(o.w, 0), d = at(0, o.h);
+    let single = !!(a && b && d);
+    if (single) {
+      const A = (b[0] - a[0]) / o.w, B = (b[1] - a[1]) / o.w, C = (d[0] - a[0]) / o.h, D = (d[1] - a[1]) / o.h;
+      for (const [x, y] of [[o.w, o.h], [o.w / 2, o.h / 2], [o.w / 2, 0], [0, o.h / 2]]) {
+        const p = at(x, y); if (!p || Math.hypot(a[0] + A * x + C * y - p[0], a[1] + B * x + D * y - p[1]) > 2) { single = false; break; }
+      }
+      if (single) {
+        actx.save(); actx.transform(A, B, C, D, a[0], a[1]); actx.drawImage(img, 0, 0); actx.restore();
+        drawn++; continue;
+      }
+    }
+    const N = 4, dx = o.w / N, dy = o.h / N;
+    const g = o.grid[N] || (o.grid[N] = Array.from({ length: (N + 1) * (N + 1) }, (_, k) => artVec(o, (k % (N + 1)) * dx, Math.floor(k / (N + 1)) * dy)));
+    const sp = g.map(v => proj(mulMV(M, v)));
+    drawn++;
+    let bx0 = W, by0 = H, bx1 = 0, by1 = 0;   // この絵を描いた範囲（あとで下書きから写す・消す）
+    apctx.setTransform(DPR, 0, 0, DPR, 0, 0); apctx.globalCompositeOperation = 'copy';
+    const tri = (p, q, r, sx, sy, A, B, C, D) => {
+      // 三角形の内側だけに描く（すき間が出ないよう少しふくらませる）
+      const mx = (p[0] + q[0] + r[0]) / 3, my = (p[1] + q[1] + r[1]) / 3, k = pt => { const L = Math.hypot(pt[0] - mx, pt[1] - my) || 1; return [pt[0] + (pt[0] - mx) / L * 0.6, pt[1] + (pt[1] - my) / L * 0.6]; };
+      const P = k(p), Q = k(q), R = k(r);
+      bx0 = Math.min(bx0, P[0], Q[0], R[0]); by0 = Math.min(by0, P[1], Q[1], R[1]); bx1 = Math.max(bx1, P[0], Q[0], R[0]); by1 = Math.max(by1, P[1], Q[1], R[1]);
+      apctx.save(); apctx.beginPath(); apctx.moveTo(P[0], P[1]); apctx.lineTo(Q[0], Q[1]); apctx.lineTo(R[0], R[1]); apctx.closePath(); apctx.clip();
+      apctx.transform(A, B, C, D, p[0] - A * sx - C * sy, p[1] - B * sx - D * sy);
+      const x0 = Math.max(0, Math.floor(sx - dx - 1)), y0 = Math.max(0, Math.floor(sy - dy - 1)), x1 = Math.min(o.w, Math.ceil(sx + dx + 1)), y1 = Math.min(o.h, Math.ceil(sy + dy + 1));
+      apctx.drawImage(img, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0);
+      apctx.restore();
+    };
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const k = j * (N + 1) + i, p00 = sp[k], p10 = sp[k + 1], p01 = sp[k + N + 1], p11 = sp[k + N + 2];
+      if (!p00 || !p10 || !p01 || !p11) continue;
+      const xs = [p00[0], p10[0], p01[0], p11[0]], ys = [p00[1], p10[1], p01[1], p11[1]];
+      if (Math.max(...xs) < 0 || Math.min(...xs) > W || Math.max(...ys) < 0 || Math.min(...ys) > H) continue;
+      if (Math.max(...xs) - Math.min(...xs) > W * 3 || Math.max(...ys) - Math.min(...ys) > H * 3) continue;   // 視点の真後ろ近くで大きく伸びたもの
+      const sx = i * dx, sy = j * dy;
+      // 左上の三角形（p00・p10・p01）と右下の三角形（p11・p01・p10）
+      tri(p00, p10, p01, sx, sy, (p10[0] - p00[0]) / dx, (p10[1] - p00[1]) / dx, (p01[0] - p00[0]) / dy, (p01[1] - p00[1]) / dy);
+      const A = (p11[0] - p01[0]) / dx, B = (p11[1] - p01[1]) / dx, C = (p11[0] - p10[0]) / dy, D = (p11[1] - p10[1]) / dy;
+      tri(p11, p01, p10, sx + dx, sy + dy, A, B, C, D);
+    }
+    // 下書きの、この絵を描いた範囲を本番の下書きに重ね、消しておく
+    bx0 = Math.max(0, Math.floor(bx0 - 2)); by0 = Math.max(0, Math.floor(by0 - 2)); bx1 = Math.min(W, Math.ceil(bx1 + 2)); by1 = Math.min(H, Math.ceil(by1 + 2));
+    if (bx1 > bx0 && by1 > by0) {
+      const sx0 = Math.floor(bx0 * DPR), sy0 = Math.floor(by0 * DPR), sw = Math.ceil(bx1 * DPR) - sx0, sh = Math.ceil(by1 * DPR) - sy0;
+      actx.save(); actx.setTransform(1, 0, 0, 1, 0, 0); actx.drawImage(artPiece, sx0, sy0, sw, sh, sx0, sy0, sw, sh); actx.restore();
+      apctx.setTransform(1, 0, 0, 1, 0, 0); apctx.globalCompositeOperation = 'source-over'; apctx.clearRect(sx0, sy0, sw, sh);
+    }
+  }
+  if (!drawn) return;
+  // 地平線より下を消す（地面と同じ粗い格子で空か地面かを調べ、なめらかに広げて使う）
+  const mw = 64, mh = Math.max(32, Math.round(64 * H / W));
+  if (artMask.width !== mw || artMask.height !== mh) { artMask.width = mw; artMask.height = mh; }
+  const md = amctx.createImageData(mw, mh), d = md.data;
+  for (let j = 0; j < mh; j++) for (let i = 0; i < mw; i++) {
+    const v = unproj((i + 0.5) / mw * W, (j + 0.5) / mh * H);
+    d[(j * mw + i) * 4 + 3] = clamp((v[2] + 0.01) / 0.02, 0, 1) * 255;
+  }
+  amctx.putImageData(md, 0, 0);
+  actx.save(); actx.setTransform(1, 0, 0, 1, 0, 0); actx.globalCompositeOperation = 'destination-in'; actx.imageSmoothingEnabled = true;
+  actx.drawImage(artMask, 0, 0, artLayer.width, artLayer.height); actx.restore();
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = ART_ALPHA; ctx.drawImage(artLayer, 0, 0); ctx.restore();
 }
 const MW = makeMilkyWay(3600);
 
@@ -536,6 +670,9 @@ function draw(M, jd) {
   }
   ctx.globalAlpha = 1;
 
+  // 星座絵（星・星座の線より下に描く。地平線より下は、あとで地面がかくす）
+  if (st.showArt) drawConsArt(M);
+
   // 星雲・星団・銀河：小さく見えるうちは楕円の印、拡大して大きく見えると写真で形を見せる
   for (const o of deepData) {
     o.drawn = false;
@@ -746,6 +883,7 @@ function draw(M, jd) {
   }
 
   drawISS(jd);   // 国際宇宙ステーション（iss.js）
+  drawComets(jd, M, earthH);   // 彗星（comets.js。データを取ってきたときだけ）
 
   // 流星群の放射点：出ている時期だけ印を出す（showers.js）
   const dNow = new Date((jd - 2440587.5) * 86400000);
@@ -860,6 +998,7 @@ function selectedPoint() {
   if (s.kind === 'planet') return planetById[s.id].p;
   if (s.kind === 'probe') return probeById[s.id].p;
   if (s.kind === 'iss') return iss.p;
+  if (s.kind === 'comet') return cometById[s.id] ? cometById[s.id].p : null;
   if (s.kind === 'cstar' || s.kind === 'dstar') { const S = s.kind === 'cstar' ? core : deep; if (!S) return null; return proj(mulMV(lastM, [S.v[s.id * 3], S.v[s.id * 3 + 1], S.v[s.id * 3 + 2]])); }
   return null;
 }
@@ -1166,6 +1305,7 @@ function setFigure(hit) {
     else if (hit.kind === 'ast') figChart(box, astById[hit.id].lines);
     else if (hit.kind === 'moon') figMoon(box);
     else if (hit.kind === 'shower') figShower(box);
+    else if (hit.kind === 'comet') { }   // 彗星は写真や図を出さない
     else if (hit.kind === 'probe') figPhoto(box, hit.id, true);
     else if (hit.kind === 'deep' && !IMG_CREDITS[IMG_KEY[hit.id]]) figDeep(box, deepById[hit.id]);
     else figPhoto(box, hit.id, false);   // 太陽・惑星・有名な星雲など
@@ -1242,6 +1382,8 @@ function showInfo(hit) {
     title = (nm || o.main) + (rest.length ? T(`（${rest.join('・')}）`, ` (${rest.join(', ')})`) : '');
     meta = `${T('明るさ', 'Magnitude')} ${o.mag != null ? o.mag.toFixed(1) + T('等', '') : '—'}${T('・大きさ 約', ' · size about ')}${fmtArc(o.maj)}<br>${where(o.enu || mulMV(lastM, o.v))}`;
     text = T(o.info.dja || o.typeInfo.dja, o.info.den || o.typeInfo.den);
+  } else if (hit.kind === 'comet') {
+    ({ kind, title, meta, text } = cometInfo(hit.id, julianDay(lastNow)));   // comets.js
   } else if (hit.kind === 'shower') {
     ({ kind, title, meta, text } = showerInfo(hit.id, lastNow));   // events.js
     meta += '<br>' + where(mulMV(lastM, showerById[hit.id].v)).replace(T('いま', 'Now'), T('放射点の位置：いま', 'Radiant now:'));
@@ -1370,12 +1512,13 @@ function showZoom() {
 
 // ---- ボタン ----
 function closePanels() { $('timePanel').classList.add('hide'); $('setPanel').classList.add('hide'); $('searchPanel').classList.add('hide'); $('bTime').classList.remove('on'); $('bSet').classList.remove('on'); $('bSearch').classList.remove('on'); if (document.activeElement === $('searchInput')) $('searchInput').blur(); }
-// 「表示」ボタン：短く押すと星座と星の名前を両方オン・オフ、長押しで上に2つ出して別々に選ぶ
+// 「表示」ボタン：短く押すと星座と星の名前を両方オン・オフ（オフにするときは星座絵も消す）、長押しで上に3つ出して別々に選ぶ
 function updateViewButtons() {
-  $('bCons').classList.toggle('on', st.showCons); $('bNames').classList.toggle('on', st.showNames);
-  $('bView').classList.toggle('on', st.showCons || st.showNames);
+  $('bCons').classList.toggle('on', st.showCons); $('bArt').classList.toggle('on', st.showArt); $('bNames').classList.toggle('on', st.showNames);
+  $('bView').classList.toggle('on', st.showCons || st.showNames || st.showArt);
 }
 $('bCons').addEventListener('click', () => { st.showCons = !st.showCons; updateViewButtons(); });
+$('bArt').addEventListener('click', () => { st.showArt = !st.showArt; updateViewButtons(); });
 $('bNames').addEventListener('click', () => { st.showNames = !st.showNames; updateViewButtons(); });
 let viewPress = null, viewLong = false;
 $('bView').addEventListener('pointerdown', () => {
@@ -1386,7 +1529,7 @@ $('bView').addEventListener('pointerdown', () => {
 $('bView').addEventListener('contextmenu', e => e.preventDefault());
 $('bView').addEventListener('click', () => {
   if (viewLong) { viewLong = false; return; }   // 長押しのあとの「クリック」は無視
-  const on = !(st.showCons || st.showNames); st.showCons = on; st.showNames = on; updateViewButtons();
+  const on = !(st.showCons || st.showNames || st.showArt); st.showCons = on; st.showNames = on; if (!on) st.showArt = false; updateViewButtons();
   $('viewPop').classList.add('hide');
 });
 document.addEventListener('pointerdown', e => { if (!$('viewWrap').contains(e.target)) $('viewPop').classList.add('hide'); });
@@ -1720,6 +1863,7 @@ function targetVec(t) {
     case 'sun': return sunEnu;
     case 'moon': return moonEnu;
     case 'shower': return mulMV(lastM, showerById[t.id].v);   // 流星群の放射点（showers.js）
+    case 'comet': return cometEnu(t.id, julianDay(lastNow), lastM);   // 彗星（comets.js）
   }
   return null;
 }
@@ -1728,10 +1872,16 @@ function shortWhere(v) {
   const { az, alt } = azAlt(v);
   return alt < 0 ? T(`${dirName(az)}・地平線の下`, `${dirName(az)} · below horizon`) : T(`${dirName(az)}・高さ${Math.round(alt)}°`, `${dirName(az)} · alt ${Math.round(alt)}°`);
 }
+// 彗星は、表示している日時に明るい（予想12等まで）ものだけを検索に入れる。データや日時が変わるので、検索を開くたびに入れ直す
+function refreshCometSearch() {
+  for (let i = SEARCH.length - 1; i >= 0; i--) if (SEARCH[i].kind === 'comet') SEARCH.splice(i, 1);
+  for (const c of brightComets(julianDay(lastNow))) addSearch('comet', c.id, T(c.ja, c.en), T('彗星', 'Comet'), [c.name, c.des, c.who, c.kana, cometYomi(c.kana), 'すいせい 彗星 ほうきぼし ほうき星 comet'].join(' '), [c.des]);
+}
 function renderSearch() {
+  refreshCometSearch();
   const q = normName($('searchInput').value);
   const box = $('searchRes'); box.textContent = '';
-  let list = q ? SEARCH.filter(s => s.key.includes(q)) : SEARCH.filter(s => ['planet', 'moon', 'ast', 'probe', 'iss'].includes(s.kind) || (s.kind === 'cons' && ['ori', 'sco', 'cyg'].includes(s.id)) || (s.kind === 'shower' && showerWindow(showerById[s.id], lastNow).active));   // 流星群は出ている時期だけ
+  let list = q ? SEARCH.filter(s => s.key.includes(q)) : SEARCH.filter(s => ['planet', 'moon', 'ast', 'probe', 'iss', 'comet'].includes(s.kind) || (s.kind === 'cons' && ['ori', 'sco', 'cyg'].includes(s.id)) || (s.kind === 'shower' && showerWindow(showerById[s.id], lastNow).active));   // 流星群は出ている時期だけ
   // 番号（C20・NGC 7000 など）や名前がぴったり合うもの → 名前の始まりが合うもの → そのほか の順
   const rank = s => s.exact.has(q) ? 0 : s.nn.startsWith(q) ? 1 : 2;
   if (q) list.sort((a, b) => rank(a) - rank(b));
@@ -1768,6 +1918,7 @@ function drawTarget() {
   const v = targetVec(t);
   let msg;
   if (!v && t.kind === 'iss') msg = issNoData();
+  else if (!v && t.kind === 'comet') msg = cometNoData();
   else if (!v) msg = T(`「${t.name}」はこの日時の位置データがありません`, `No position data for ${t.name} at this date`);
   else {
     const x = dot(v, V.R), y = dot(v, V.U), f = dot(v, V.F);
