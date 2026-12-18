@@ -1,7 +1,7 @@
 'use strict';
 const tr = T;   // starFacts など T が別の意味で使われる場所用
 // 版の番号（公開する前に node tools/bump-version.mjs で上げる）
-const APP_VERSION = '2026-12-18.5';
+const APP_VERSION = '2026-12-19.1';
 // 星空ビュー（試作）本体
 const $ = id => document.getElementById(id);
 const cv = $('sky'), ctx = cv.getContext('2d');
@@ -68,7 +68,7 @@ let deep = null, deepLoading = false;
 function ensureDeep() {
   if (deep || deepLoading) return;
   deepLoading = true;
-  fetch('stars-deep.json?v=2026-12-18.5').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
+  fetch('stars-deep.json?v=2026-12-19.1').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
     .catch(() => { deepLoading = false; });
 }
 const view = { lim: 5.5, M: null };
@@ -403,32 +403,60 @@ const wrapPi = a => Math.atan2(Math.sin(a), Math.cos(a));
 //  Android の Chrome では、向きを「回転そのもの（クォータニオン）」で受け取る（RelativeOrientationSensor / AbsoluteOrientationSensor）。
 //  3つの角度（alpha・beta・gamma）で受け取る方式は、スマホを立てた姿勢（地平線を見るとき）で値が大きく揺れる（ジンバルロック）ため。
 //  クォータニオンが使えない端末（iPhone など）は、3つの角度の方式を使う。
-const sens = { rel: null, relT: 0, abs: null, absT: 0, yaw: null, yawT: 0, ios: false, eulerAbs: null, eulerAbsT: 0, northLock: false, lockCheck: null, dHist: [] };
+const sens = { rel: null, relT: 0, abs: null, absT: 0, yaw: null, yawT: 0, ios: false, eulerAbs: null, eulerAbsT: 0, northLock: false, lockDelta: null, resync: null, cYaw: null, dHist: [] };
 const qs = { on: false, lastT: 0, conv: 0, votes: 0, startT: 0, count: 0 };   // conv: 1 = そのまま, -1 = 逆回転（向きの決まりを最初に確かめる）
 
 // ---- 手で北を合わせたあとの「北の固定」と、磁気の乱れの見張り ----
 //  手で方角を合わせたら（「いま北を向いている」・方角のスライダー）、そのあとはコンパスで北を合わせ直さず、ジャイロだけで追う。
 //  コンパスが合わせ直すと、合わせた瞬間のジャイロのずれや磁気の乱れの分だけ、合わせた方角が崩れていくため。
-//  固定はアプリを開いている間だけ（次に開いたときは、コンパスで北を決めてから保存した補正を足す）。
-//  ほかのアプリから戻ってきたときは、コンパスと比べて大きく（10°超）食い違えば、固定をやめてコンパスで合わせ直す
-//  （戻ったときにジャイロの基準が変わっていることがあるため）。
+//  固定するときに「固定した北が、コンパスだけで求めた北から何度ずれているか」（lockDelta）を覚えておく。
+//  画面を消したり、ほかのアプリから戻ってきたりしたときは、ジャイロの基準が変わっていることがある（iPhone で、戻ると方角が大きく狂った）。
+//  そこで戻ったら古い北は使わず、コンパスを1秒ほど読めた時点で「コンパスの北＋覚えておいたずれ」に置き直す（resync）。
+//  iPhone はスマホを水平に近づけたときしかコンパスを読まないので、読めるまでは「水平にしてください」と出す。
+//  固定と覚えたずれはスマホの中に残し（hoshizora.northlock）、アプリを開き直したときも、戻ったときと同じように置き直す。
+//  （アプリを閉じるとジャイロの向きは消えるので、開き直した直後の北はコンパスで決めるしかない。コンパスの狂い方が変わっていればずれる）
 //  d：コンパスから求めた「北のずれ」。戻り値が true なら、合わせ直してよい
 function compassSample(now, d) {
   const h = sens.dHist; h.push({ t: now, d }); while (h.length && now - h[0].t > 4000) h.shift();
-  if (sens.lockCheck) {
-    const c = sens.lockCheck; if (!c.t0) c.t0 = now;
-    c.ds.push(Math.abs(wrapPi(d - sens.yaw)));
+  // コンパスだけで求めた北のずれ（cYaw）。固定している間も追い続ける（固定し直すときの lockDelta に使う）
+  const dt = Math.min(0.2, (now - (sens.cT || now)) / 1000); sens.cT = now;
+  if (sens.cYaw == null) { sens.cYaw = d; sens.c0 = now; }
+  else { const tau = now - sens.c0 < 3000 ? 1 : 20; sens.cYaw = wrapPi(sens.cYaw + wrapPi(d - sens.cYaw) * (1 - Math.exp(-dt / tau))); }
+  if (sens.resync) {
+    const c = sens.resync; if (!c.t0) c.t0 = now;
+    c.ds.push(d);
     if (now - c.t0 > 1000 && c.ds.length >= 5) {
-      const med = c.ds.slice().sort((a, b) => a - b)[c.ds.length >> 1];
-      sens.lockCheck = null;
-      if (med * R2D > 10) { sens.northLock = false; sens.yaw0 = now; }
+      const base = c.ds[0], offs = c.ds.map(x => wrapPi(x - base)).sort((a, b) => a - b);
+      const m = wrapPi(base + offs[offs.length >> 1]);   // 読んだ値のまん中（はずれ値に強い）
+      sens.resync = null; sens.cYaw = m; sens.c0 = now - 3000;
+      if (c.relock) sens.lockDelta = wrapPi(sens.yaw - m);   // 読んでいる途中で手で合わせ直した → いまの北を正として、ずれを覚え直す
+      else if (sens.northLock && sens.lockDelta != null) sens.yaw = wrapPi(m + sens.lockDelta);
+      else { sens.northLock = false; sens.yaw = m; sens.yaw0 = now - 3000; }
+      saveLock();
     }
     return false;
   }
   return !sens.northLock;
 }
-function lockNorth() { if (sens.yaw != null && st.sensor === 'fused') { sens.northLock = true; sens.lockCheck = null; } }
-function unlockNorth() { sens.northLock = false; sens.lockCheck = null; sens.yaw0 = performance.now(); }
+function lockNorth() {
+  if (sens.yaw != null && st.sensor === 'fused') {
+    sens.northLock = true;
+    if (sens.resync) sens.resync.relock = true;
+    else { sens.lockDelta = sens.cYaw != null ? wrapPi(sens.yaw - sens.cYaw) : null; saveLock(); }
+  }
+}
+function unlockNorth() { sens.northLock = false; sens.lockDelta = null; sens.yaw0 = performance.now(); saveLock(); }
+function saveLock() {
+  try {
+    if (sens.northLock && sens.lockDelta != null) localStorage.setItem('hoshizora.northlock', JSON.stringify({ d: sens.lockDelta }));
+    else localStorage.removeItem('hoshizora.northlock');
+  } catch (e) { }
+}
+// 前に固定した北を戻す（コンパスを1秒ほど読めたら「コンパスの北＋覚えたずれ」に置く）
+try {
+  const s = JSON.parse(localStorage.getItem('hoshizora.northlock') || 'null');
+  if (s && isFinite(s.d)) { sens.northLock = true; sens.lockDelta = s.d; sens.resync = { ds: [] }; }
+} catch (e) { }
 const northUnknown = () => st.sensor === 'rel' || (st.sensor === 'fused' && sens.yaw == null);
 // 磁気が乱れているか（iPhone はコンパスの誤差、ほかはコンパスの値の揺れ）。乱れていなければ null
 function compassTrouble() {
@@ -439,8 +467,16 @@ function compassTrouble() {
 }
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
-  sens.dHist.length = 0; sens.yaw0 = performance.now();   // 戻ってきたら、北を素早く合わせ直す
-  if (sens.northLock) sens.lockCheck = { ds: [] };
+  sens.dHist.length = 0; sens.yaw0 = performance.now();
+  if (sens.yaw == null) return;
+  // 戻ってきたら、コンパスを読み直して北を置き直す（固定していても、ジャイロの基準が変わっていることがあるため）
+  sens.resync = { ds: [] };
+  clearTimeout(sens.resyncHint);
+  sens.resyncHint = setTimeout(() => {
+    if (!sens.resync || document.visibilityState !== 'visible') return;
+    toast(sens.ios ? T('北を合わせ直しています。スマホを一度、水平に近づけてください', 'Re-aligning north. Please hold the phone closer to flat for a moment')
+      : T('北を合わせ直しています。スマホを少しの間、止めてください', 'Re-aligning north. Please hold the phone still for a moment'));
+  }, 1500);
 });
 
 // ジャイロ（rel）と方位センサー（abs）をまとめて、画面の向きを決める
@@ -903,7 +939,7 @@ function draw(M, jd) {
   }
 
   // 選んだ天体の印
-  drawTarget();
+  drawTarget(); drawAlign();
   const sp = selectedPoint();
   if (onScreen(sp, 40)) {
     ctx.strokeStyle = '#ffd36e'; ctx.lineWidth = 1.6; ctx.setLineDash([4, 3]);
@@ -1410,7 +1446,7 @@ function showInfo(hit) {
   }
   st.selected = { kind: hit.kind, id: hit.id };
   $('sheetKind').textContent = kind; $('sheetTitle').textContent = title; $('sheetMeta').innerHTML = meta; $('sheetText').textContent = text;
-  setWamei(hit); setMyth(hit);
+  setWamei(hit); setMyth(hit); setAlignBtn(hit);
   if (typeof onSheetShown === 'function') onSheetShown(hit);   // 「見た！」の記録ボタン（events.js）
   closePanels(); $('sheet').classList.remove('hide'); $('sheet').scrollTop = 0;
   setFigure(hit);
@@ -1609,11 +1645,12 @@ function updateAdjWarn() {
   if (unknown) lines.push(T('⚠ 北がまだ決まっていません。いったんスマホを寝かせて（画面を上に向けて）2〜3秒待ってから、合わせてください', '⚠ North is not known yet. Lay the phone down (screen up) for 2–3 seconds, then adjust'));
   else if (tr) lines.push(T(`⚠ 磁気が乱れているようです（${tr.acc != null ? (tr.acc < 0 ? 'コンパスが調整されていません' : `コンパスの誤差 ±${tr.acc}°`) : `コンパスの揺れ ${tr.spread}°`}）。金属・磁石・家電・車から離れると、ずれにくくなります`,
     `⚠ The magnetic field seems disturbed (${tr.acc != null ? (tr.acc < 0 ? 'compass not calibrated' : `compass error ±${tr.acc}°`) : `compass wobble ${tr.spread}°`}). Move away from metal, magnets, appliances and cars`));
-  if (sens.northLock) lines.push(T('北を固定しています（手で合わせたので、このあとはコンパスで合わせ直しません）', 'North is locked (adjusted by hand, so the compass will not re-align it)'));
+  if (sens.northLock) lines.push(sens.ios ? T('北を固定しています（手で合わせたので、コンパスで合わせ直しません。画面を消して戻ったときや開き直したときは、スマホを一度水平に近づけると、この北に戻ります）', 'North is locked (adjusted by hand, so the compass will not re-align it). After the screen turns off or the app reopens, hold the phone closer to flat for a moment to return to this north')
+    : T('北を固定しています（手で合わせたので、コンパスで合わせ直しません。画面を消して戻ったときや開き直したときも、この北に戻します）', 'North is locked (adjusted by hand, so the compass will not re-align it). It returns to this north after the screen turns off or the app reopens'));
   const el = $('adjWarn'); el.textContent = lines.join('\n'); el.classList.toggle('hide', !lines.length); el.classList.toggle('bad', unknown || !!tr);
 }
 function endAdjust() {
-  clearInterval(adjTimer); adjTimer = null;
+  clearInterval(adjTimer); adjTimer = null; alignT = null; showAlignRow();
   document.body.classList.remove('adjusting'); $('adjBar').classList.add('hide');
   // 開いたときと値が同じなら「変更なし」と知らせる（何も変えていないのに保存したように見えないように）
   const same = adjPrev && adjPrev.heading === st.headingOffset && adjPrev.camFov === st.camFov;
@@ -1633,8 +1670,66 @@ $('adjNorth').addEventListener('click', () => {
   if (Math.abs(alt) > 40) { toast(T('スマホを立てて、北の地平線の方へ向けてから押してください', 'Hold the phone upright, facing the northern horizon, then tap')); return; }
   const before = st.headingOffset, d = ((az + 180) % 360 + 360) % 360 - 180;   // いまの向き（北から何度ずれているか）
   setHeadingOffset(before - d); lockNorth(); updateAdjWarn();
-  toast(T(`いまの向きを北にしました（補正 ${fmtDeg(before)} → ${fmtDeg(st.headingOffset)}）`, `Set this direction as north (correction ${fmtDeg(before)} → ${fmtDeg(st.headingOffset)})`) + (sens.northLock ? T('<br>アプリを開いている間は、この北を保ちます', '<br>This north is kept while the app is open') : ''));
+  toast(T(`いまの向きを北にしました（補正 ${fmtDeg(before)} → ${fmtDeg(st.headingOffset)}）`, `Set this direction as north (correction ${fmtDeg(before)} → ${fmtDeg(st.headingOffset)})`) + lockedNote());
 });
+const lockedNote = () => sens.northLock ? T('<br>この北を保ちます（開き直したときも）', '<br>This north is kept (also after reopening)') : '';
+
+// ---- 空の目印（明るい星・惑星・月）で方角を合わせる ----
+//  コンパスに頼らずに北を決める方法。天体の説明の「この天体で方角を合わせる」を押すと、カメラで合わせる画面になる。
+//  本物のその天体を画面のまん中の○に重ねて「合わせる」を押すと、計算上のその天体の方位と、いまスマホが向いている方位の差を
+//  「方角の補正」に入れて、北を固定する。高さは直さない（高さのずれは傾きのセンサーによるもので、方角の補正では直せないため）
+let alignT = null;
+const ALIGN_MAG = 3.5;   // カメラの映像で見えやすい明るさまで
+function alignOk(hit) {
+  if (st.sensor === 'drag' || st.sensor === 'none') return false;
+  if (hit.kind === 'star') { if (!(starById[hit.id].mag <= ALIGN_MAG)) return false; }
+  else if (hit.kind === 'cstar') { if (!(core.mag[hit.id] <= ALIGN_MAG)) return false; }
+  else if (hit.kind === 'planet') { if (hit.id === 'uranus' || hit.id === 'neptune') return false; }
+  else if (hit.kind !== 'moon') return false;
+  const v = targetVec(hit); if (!v) return false;
+  const a = azAlt(v).alt; return a > 0 && a < 75;   // 真上に近いと方位が定まらない
+}
+function setAlignBtn(hit) {
+  const b = $('sheetAlign'), ok = alignOk(hit);
+  b.classList.toggle('hide', !ok); if (ok) b.textContent = T('◎ この天体で方角を合わせる', '◎ Align heading with this');
+}
+function showAlignRow() {
+  $('adjStar').classList.toggle('hide', !alignT);
+  if (alignT) $('adjStarText').textContent = T(`本物の「${alignT.name}」を、画面のまん中の○に重ねて押してください（水色の輪がアプリの中の${alignT.name}）`,
+    `Put the real ${alignT.name} in the circle at the center, then tap (the cyan ring is ${alignT.name} in the app)`);
+}
+$('sheetAlign').addEventListener('click', () => {
+  const s = st.selected; if (!s) return;
+  alignT = { kind: s.kind, id: s.id, name: $('sheetTitle').textContent };
+  if (document.body.classList.contains('adjusting')) hideSheet(); else startAdjust();   // カメラの起動は待たない
+  showAlignRow();
+});
+$('adjStarX').addEventListener('click', () => { alignT = null; showAlignRow(); });
+$('adjStarGo').addEventListener('click', () => {
+  const t = alignT; if (!t) return;
+  if (northUnknown()) { toast(T('北がまだ決まっていません。<br>いったんスマホを寝かせて（画面を上に向けて）2〜3秒待ってから押してください', 'North is not known yet.<br>Lay the phone down (screen up) for 2–3 seconds, then tap')); return; }
+  const v = targetVec(t); if (!v) return;
+  const o = azAlt(v), c = azAlt(V.F);
+  if (o.alt <= 0) { toast(T(`「${t.name}」はいま地平線の下です`, `${t.name} is below the horizon now`)); return; }
+  if (o.alt >= 75) { toast(T(`「${t.name}」は真上に近く、方角を合わせにくいです。もっと低い天体で合わせてください`, `${t.name} is too close to overhead. Use an object lower in the sky`)); return; }
+  if (Math.abs(c.alt - o.alt) > 10) { toast(T(`高さがずれています（まん中 ${Math.round(c.alt)}°・${t.name} ${Math.round(o.alt)}°）。<br>本物の${t.name}を、まん中の○に重ねてから押してください`, `The height does not match (center ${Math.round(c.alt)}°, ${t.name} ${Math.round(o.alt)}°).<br>Put the real ${t.name} in the center circle, then tap`)); return; }
+  const before = st.headingOffset, d = ((o.az - c.az) % 360 + 540) % 360 - 180;
+  if (Math.abs(d) > 120) { toast(T(`方角が ${Math.round(Math.abs(d))}° も違います。別の天体を重ねていませんか？`, `The heading differs by ${Math.round(Math.abs(d))}°. Is it a different object?`)); return; }
+  setHeadingOffset(before + d); lockNorth(); updateAdjWarn();
+  alignT = null; showAlignRow();
+  toast(T(`「${t.name}」に合わせました（補正 ${fmtDeg(before)} → ${fmtDeg(st.headingOffset)}）`, `Aligned with ${t.name} (correction ${fmtDeg(before)} → ${fmtDeg(st.headingOffset)})`) + lockedNote());
+});
+// 合わせる天体の、アプリの中の位置を水色の輪で示す
+function drawAlign() {
+  if (!alignT || !document.body.classList.contains('adjusting')) return;
+  const v = targetVec(alignT), p = v && proj(v); if (!p) return;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(125,235,255,.95)'; ctx.lineWidth = 2; ctx.setLineDash([5, 4]);
+  ctx.beginPath(); ctx.arc(p[0], p[1], 16, 0, 7); ctx.stroke();
+  ctx.setLineDash([]); ctx.fillStyle = 'rgba(125,235,255,.95)'; ctx.font = '12px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText(alignT.name, p[0], p[1] - 22);
+  ctx.restore();
+}
 // 言語（切り替えたらページを読み込み直す）
 $('setLang').value = LANG;
 $('setLang').addEventListener('change', e => { try { localStorage.setItem('hoshizora.lang', e.target.value); } catch (err) { } location.reload(); });
@@ -2009,7 +2104,7 @@ function updateDiag() {
     ...(sens.ios ? [`${T('iPhoneの方位', 'iPhone heading')}：${sens.iosHeading == null ? "—" : sens.iosHeading.toFixed(1) + "°"} (±${sens.iosAcc == null ? "—" : sens.iosAcc + "°"})`, `${T('北合わせ', 'North alignment')}：${sens.northLock ? T('固定（手で合わせたため）', 'locked (adjusted by hand)') : sens.iosUsable ? T('使用中（水平に近い）', 'active (near flat)') : T('止めている（スマホを立てているため）', 'paused (phone upright)')}`] : []),
     `${T('画面の向き', 'View')}：${f(view)} (${T('高さ', 'alt')} ${Math.round(Math.asin(clamp(V.F[2], -1, 1)) * R2D)}°)`,
     `${T('ジャイロ側', 'Gyro')}：${f(rel)}  ${T('方位センサー側', 'Compass')}：${f(abs)}`,
-    `${T('北のずれ補正', 'North offset')}：${sens.yaw == null ? '—' : (sens.yaw * R2D).toFixed(1) + '°'}${sens.northLock ? T('（固定）', ' (locked)') : ''}${sens.lockCheck ? T('（戻ったので確認中）', ' (checking after resume)') : ''}${(() => { const tr = compassTrouble(); return tr ? T('  磁気の乱れ', '  magnetic disturbance') + (tr.acc != null ? ` ±${tr.acc}°` : ` ${tr.spread}°`) : ''; })()}`,
+    `${T('北のずれ補正', 'North offset')}：${sens.yaw == null ? '—' : (sens.yaw * R2D).toFixed(1) + '°'}${sens.northLock ? T('（固定）', ' (locked)') : ''}${sens.resync ? T('（戻ったので合わせ直し中）', ' (re-aligning after resume)') : ''}${sens.northLock && sens.lockDelta != null ? T(`  コンパスとのずれ ${(sens.lockDelta * R2D).toFixed(1)}°`, `  vs compass ${(sens.lockDelta * R2D).toFixed(1)}°`) : ''}${(() => { const tr = compassTrouble(); return tr ? T('  磁気の乱れ', '  magnetic disturbance') + (tr.acc != null ? ` ±${tr.acc}°` : ` ${tr.spread}°`) : ''; })()}`,
     `${T('磁気の北のずれ（自動）', 'Declination (auto)')}：${st.decl.toFixed(1)}°  ${T('方角の補正（手で）', 'Manual heading correction')}：${fmtDeg(st.headingOffset)}`,
     walkDiag(),
     `${T('2秒間の左右の動き：画面', 'Sway in 2 s: view')} ${spread(diagHist.map(h => h.view)).toFixed(1)}° / ${T('方位センサー', 'compass')} ${spread(diagHist.map(h => h.abs)).toFixed(1)}°`,

@@ -307,6 +307,13 @@ body.adjusting .bar, body.adjusting .where, body.adjusting .badge, body.adjustin
 .adjwarn.bad{background:rgba(255,150,90,.15);color:#ffc9a8}
 .adjwarn.hide{display:none}
 .adjnorth:disabled{opacity:.4}
+.sheet .alignbtn{margin-top:8px;width:100%;padding:9px 0;border-radius:12px;border:1px solid rgba(125,235,255,.55);background:rgba(125,235,255,.08);color:#bff4ff;font-size:13.5px;font-family:inherit}
+.sheet .alignbtn.hide{display:none}
+.adjstar{display:flex;align-items:center;gap:6px;margin-top:6px;padding:6px 8px;border-radius:12px;background:rgba(125,235,255,.1);border:1px solid rgba(125,235,255,.45)}
+.adjstar.hide{display:none}
+.adjstar span{flex:1;font-size:12px;line-height:1.5;color:#bff4ff}
+.adjstar .go{flex:none;height:34px;padding:0 14px;border-radius:17px;border:none;background:#7debff;color:#0c1024;font-weight:bold;font-size:13px;font-family:inherit}
+.adjstar .x{flex:none;width:32px;height:32px;border-radius:16px;border:1px solid rgba(255,255,255,.25);background:none;color:#fff;font-size:16px;padding:0}
 .adjnorth{display:block;width:100%;margin-top:6px;height:38px;border-radius:19px;border:1px solid rgba(255,211,110,.7);background:rgba(255,211,110,.12);color:#ffd36e;font-size:13px;font-family:inherit}
 .adjbtns button{flex:1;height:38px;border-radius:19px;border:1px solid rgba(255,255,255,.22);background:none;color:#fff;font-size:13px;font-family:inherit}
 .adjbtns button.primary{background:#ffd36e;color:#1a1530;border:none;font-weight:bold;flex:1.4}
