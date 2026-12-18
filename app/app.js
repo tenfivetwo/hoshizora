@@ -1,7 +1,7 @@
 'use strict';
 const tr = T;   // starFacts など T が別の意味で使われる場所用
 // 版の番号（公開する前に node tools/bump-version.mjs で上げる）
-const APP_VERSION = '2026-12-18.1';
+const APP_VERSION = '2026-12-18.2';
 // 星空ビュー（試作）本体
 const $ = id => document.getElementById(id);
 const cv = $('sky'), ctx = cv.getContext('2d');
@@ -68,7 +68,7 @@ let deep = null, deepLoading = false;
 function ensureDeep() {
   if (deep || deepLoading) return;
   deepLoading = true;
-  fetch('stars-deep.json?v=2026-12-18.1').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
+  fetch('stars-deep.json?v=2026-12-18.2').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
     .catch(() => { deepLoading = false; });
 }
 const view = { lim: 5.5, M: null };
@@ -236,9 +236,10 @@ function artImage(o) {
         x.putImageData(data, 0, 0);
       } catch (e) { o.state = 3; return; }
       o.img = c; o.state = 2;
-      // 読み込んだ絵が多くなったら、しばらく使っていないものから手放す（スマホの記憶を使いすぎないように）
+      // 読み込んだ絵が多くなったら、しばらく（約1秒）画面に出ていないものから手放す（スマホの記憶を使いすぎないように）。
+      // いま見えている絵は手放さない（広く見渡すと一度に24枚より多く見えるので、見えている絵まで手放すと、消えては読み直すをくり返してちらつく）
       const held = artData.filter(a => a.state === 2);
-      if (held.length > 24) held.sort((p, q) => p.used - q.used).slice(0, held.length - 24).forEach(a => { a.img = null; a.state = 0; });
+      if (held.length > 24) held.filter(a => a.used < artFrame - 60).sort((p, q) => p.used - q.used).slice(0, held.length - 24).forEach(a => { a.img = null; a.state = 0; });
     };
     im.onerror = () => { o.state = 3; };
     im.src = 'img/cons/' + o.file + '?v=' + APP_VERSION;
