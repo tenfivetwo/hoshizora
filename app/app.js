@@ -1,7 +1,7 @@
 'use strict';
 const tr = T;   // starFacts など T が別の意味で使われる場所用
 // 版の番号（公開する前に node tools/bump-version.mjs で上げる）
-const APP_VERSION = '2026-12-18.4';
+const APP_VERSION = '2026-12-18.5';
 // 星空ビュー（試作）本体
 const $ = id => document.getElementById(id);
 const cv = $('sky'), ctx = cv.getContext('2d');
@@ -68,7 +68,7 @@ let deep = null, deepLoading = false;
 function ensureDeep() {
   if (deep || deepLoading) return;
   deepLoading = true;
-  fetch('stars-deep.json?v=2026-12-18.4').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
+  fetch('stars-deep.json?v=2026-12-18.5').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
     .catch(() => { deepLoading = false; });
 }
 const view = { lim: 5.5, M: null };
@@ -1325,6 +1325,14 @@ function setWamei(hit) {
   if (LANG !== 'en') name.append(el('wy', w.yomi, 'span'));
   box.append(el('wl', T('和名（日本での昔からの呼び名）', 'Traditional Japanese name')), name, el('wt', T(w.ja, w.den)));
 }
+// 星座の神話・言い伝え（cons-myth.js）。星座のときだけ、説明の下に出す
+function setMyth(hit) {
+  const box = $('sheetMyth'), m = hit.kind === 'cons' && typeof CONS_MYTH !== 'undefined' ? CONS_MYTH[hit.id] : null;
+  box.textContent = ''; box.classList.toggle('hide', !m); if (!m) return;
+  const l = document.createElement('div'); l.className = 'ml'; l.textContent = T('神話・言い伝え', 'Myths & legends');
+  const t = document.createElement('div'); t.className = 'mt'; t.textContent = T(m[0], m[1]);
+  box.append(l, t);
+}
 function seasonText(c) { return c.season === '南の空' ? T('日本からは見えにくい南の空の星座', 'A southern constellation, hard to see from Japan') : T(`見ごろは${c.season}の夜`, `Best seen on ${SEASON_EN[c.season] || c.season} evenings`); }
 
 // 見出しに出していない呼び名（バイエル名・カタログの番号）を、説明に1行で足す
@@ -1402,7 +1410,7 @@ function showInfo(hit) {
   }
   st.selected = { kind: hit.kind, id: hit.id };
   $('sheetKind').textContent = kind; $('sheetTitle').textContent = title; $('sheetMeta').innerHTML = meta; $('sheetText').textContent = text;
-  setWamei(hit);
+  setWamei(hit); setMyth(hit);
   if (typeof onSheetShown === 'function') onSheetShown(hit);   // 「見た！」の記録ボタン（events.js）
   closePanels(); $('sheet').classList.remove('hide'); $('sheet').scrollTop = 0;
   setFigure(hit);

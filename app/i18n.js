@@ -285,6 +285,7 @@ function applyStaticEnglish() {
     '<li><b>Jupiter’s moons and Saturn’s rings</b>: computed with the simplified method in J. Meeus, Astronomical Algorithms, and the IAU rotation-axis directions</li>',
     '<li><b>Atmospheric refraction near the horizon</b>: corrected with Sæmundsson’s formula (assuming 10 °C and 1 atm)</li>',
     '<li><b>Descriptions & diagrams</b>: original to this app (written from general knowledge; figures are approximate)</li>',
+    '<li><b>Constellation myths & legends</b>: summarized for this app from commonly told stories; versions differ by region and author</li>',
     '<li><b>Japanese star names and folklore</b>: compiled for this app from general knowledge of traditional names; names and stories vary by region</li>',
     '<li><b>Photos</b>: reduced-size images from Wikimedia Commons</li>',
   ].join('');

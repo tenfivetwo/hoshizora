@@ -12,7 +12,7 @@
 <link rel="icon" href="icons/favicon-32.png?v=2026113001" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=2026113001">
 <meta name="apple-mobile-web-app-title" content="星空ビュー">
-<link rel="stylesheet" href="style.css?v=2026-12-18.4">
+<link rel="stylesheet" href="style.css?v=2026-12-18.5">
 </head>
 <body>
 <video id="cam" playsinline muted autoplay></video>
@@ -61,6 +61,7 @@
   <div class="meta" id="sheetMeta"></div>
   <div class="wamei hide" id="sheetWamei"></div>
   <p id="sheetText"></p>
+  <div class="myth hide" id="sheetMyth"></div>
   <button class="seen hide" id="sheetSeen"></button>
 </div>
 <!-- 説明の写真を大きく見る（2本指で広げる・ずらす、2回押すと拡大） -->
@@ -107,6 +108,7 @@
       <li><b>木星の衛星・土星の環</b>：J. Meeus『Astronomical Algorithms』の簡易法と、IAU の自転軸の向きから計算</li>
       <li><b>地平線近くの浮き上がり（大気差）</b>：Sæmundsson の式で補正（気温10℃・1気圧の目安）</li>
       <li><b>説明文・図</b>：このアプリ独自のもの（一般的な知識をもとに作成。数値はおおよそです）</li>
+      <li><b>星座の神話・言い伝え</b>：このアプリ独自にまとめたもの（一般に知られている話をもとに作成。話には地域や書き手によって違いがあります）</li>
       <li><b>和名と言い伝え</b>：このアプリ独自にまとめたもの（各地に伝わる呼び名についての一般的な知識をもとに作成。呼び名や話は地方によって違いがあります）</li>
       <li><b>写真</b>：Wikimedia Commons から縮小して使用</li>
     </ul>
@@ -178,25 +180,26 @@
   </div>
 </div>
 
-<script src="sky.js?v=2026-12-18.4"></script>
-<script src="wmm.js?v=2026-12-18.4"></script>
-<script src="stars.js?v=2026-12-18.4"></script>
-<script src="stars-core.js?v=2026-12-18.4"></script>
-<script src="cons-desc.js?v=2026-12-18.4"></script>
-<script src="cons-lines.js?v=2026-12-18.4"></script>
-<script src="probes.js?v=2026-12-18.4"></script>
-<script src="deep.js?v=2026-12-18.4"></script>
-<script src="deep-info.js?v=2026-12-18.4"></script>
-<script src="deep-images.js?v=2026-12-18.4"></script>
-<script src="img/credits.js?v=2026-12-18.4"></script>
-<script src="wamei.js?v=2026-12-18.4"></script>
-<script src="i18n.js?v=2026-12-18.4"></script>
-<script src="iss.js?v=2026-12-18.4"></script>
-<script src="showers.js?v=2026-12-18.4"></script>
-<script src="comets-data.js?v=2026-12-18.4"></script>
-<script src="comets.js?v=2026-12-18.4"></script>
-<script src="cons-art.js?v=2026-12-18.4"></script>
-<script src="app.js?v=2026-12-18.4"></script>
-<script src="events.js?v=2026-12-18.4"></script>
+<script src="sky.js?v=2026-12-18.5"></script>
+<script src="wmm.js?v=2026-12-18.5"></script>
+<script src="stars.js?v=2026-12-18.5"></script>
+<script src="stars-core.js?v=2026-12-18.5"></script>
+<script src="cons-desc.js?v=2026-12-18.5"></script>
+<script src="cons-lines.js?v=2026-12-18.5"></script>
+<script src="cons-myth.js?v=2026-12-18.5"></script>
+<script src="probes.js?v=2026-12-18.5"></script>
+<script src="deep.js?v=2026-12-18.5"></script>
+<script src="deep-info.js?v=2026-12-18.5"></script>
+<script src="deep-images.js?v=2026-12-18.5"></script>
+<script src="img/credits.js?v=2026-12-18.5"></script>
+<script src="wamei.js?v=2026-12-18.5"></script>
+<script src="i18n.js?v=2026-12-18.5"></script>
+<script src="iss.js?v=2026-12-18.5"></script>
+<script src="showers.js?v=2026-12-18.5"></script>
+<script src="comets-data.js?v=2026-12-18.5"></script>
+<script src="comets.js?v=2026-12-18.5"></script>
+<script src="cons-art.js?v=2026-12-18.5"></script>
+<script src="app.js?v=2026-12-18.5"></script>
+<script src="events.js?v=2026-12-18.5"></script>
 </body>
 </html>
