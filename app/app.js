@@ -1,7 +1,7 @@
 'use strict';
 const tr = T;   // starFacts など T が別の意味で使われる場所用
 // 版の番号（公開する前に node tools/bump-version.mjs で上げる）
-const APP_VERSION = '2026-12-19.1';
+const APP_VERSION = '2026-12-19.2';
 // 星空ビュー（試作）本体
 const $ = id => document.getElementById(id);
 const cv = $('sky'), ctx = cv.getContext('2d');
@@ -68,7 +68,7 @@ let deep = null, deepLoading = false;
 function ensureDeep() {
   if (deep || deepLoading) return;
   deepLoading = true;
-  fetch('stars-deep.json?v=2026-12-19.1').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
+  fetch('stars-deep.json?v=2026-12-19.2').then(r => r.json()).then(P => { const S = unpackStars(P); S.cells = buildCells(S); deep = S; })
     .catch(() => { deepLoading = false; });
 }
 const view = { lim: 5.5, M: null };
@@ -502,10 +502,13 @@ function fuse(now, fromAbs) {
   else if (relOk) { mode = 'rel'; view = sens.rel; }     // 北が分からない
   else return;
   st.sensor = mode;
-  // 方位センサー（Android の方位・iPhone の方位）は磁気の北が基準。現在地の偏角で真北に直す（日本では西へ約6〜10°）。
+  // Android の方位センサーは磁気の北が基準。現在地の偏角で真北に直す（日本では西へ約6〜10°）。
+  // iPhone の方位（webkitCompassHeading）は真北が基準なので直さない（2026-12-19、利用者の iPhone で確かめた：
+  // 「真北を使用」がオンのコンパスアプリが 0° のとき、スマホを動かさずに受け取った値が 1.0°。偏角を足すと西へ約8°ずれていた）。
   // 北が分からないモード（rel）は方位を使っていないので直さない
-  target = rotView(view, (st.headingOffset + (mode === 'rel' ? 0 : st.decl)) * D2R);
+  target = rotView(view, (st.headingOffset + declUsed(mode)) * D2R);
 }
+function declUsed(mode = st.sensor) { return mode === 'rel' || sens.ios ? 0 : st.decl; }
 
 // 3つの角度で受け取る方式
 function onOrient(e, isAbs) {
@@ -1739,10 +1742,11 @@ try { const s = localStorage.getItem('hoshizora.stab'); if (STAB[s]) st.stab = s
 $('setStab').value = st.stab;
 $('setStab').addEventListener('change', e => { st.stab = e.target.value; try { localStorage.setItem('hoshizora.stab', st.stab); } catch (err) { } });
 function declText() { const d = st.decl, a = Math.abs(d).toFixed(1); return Math.abs(d) < 0.05 ? T('なし', 'none') : d < 0 ? T(`西に${a}°`, `${a}° W`) : T(`東に${a}°`, `${a}° E`); }
+const declNote = () => sens.ios ? T('（iPhone の方位は真北が基準なので、補正しない）', ' (not applied: the iPhone heading is already true north)') : T('（自動で補正）', ' (corrected automatically)');
 function updateSetInfo() {
   const sensor = { fused: (qs.on ? T('回転で受け取る・', 'quaternion · ') : T('角度で受け取る・', 'angles · ')) + T('ジャイロ＋方位の補正（北のずれ ', 'gyro + compass correction (offset ') + (sens.yaw == null ? '—' : Math.round(sens.yaw * R2D) + '°') + T('）', ')') + (sens.northLock ? T('・北は固定中（手で合わせたため）', ' · north locked (adjusted by hand)') : ''), abs: T('方位センサーのみ', 'compass only'), rel: T('北が分からないモード（補正で合わせてください）', 'north unknown (use heading correction)'), drag: T('センサーなし（ドラッグで見回す）', 'no sensor (drag to look around)'), none: T('確認中', 'checking') }[st.sensor] + (sens.ios ? ' · iPhone' : '');
   $('setInfo').textContent = T(`版：${APP_VERSION}
-向き：${sensor}\n磁気の北のずれ：${declText()}（自動で補正）\n場所：${fmtLat(st.lat)} ${fmtLon(st.lon)}（${st.locSrc}）\n星のデータ：${core.n.toLocaleString()}個（6.5等まで）＋拡大時 ${deep ? deep.n.toLocaleString() + "個" : "約7万5千個"}（9等まで）`, `Version: ${APP_VERSION}\nOrientation: ${sensor}\nMagnetic declination: ${declText()} (corrected automatically)\nLocation: ${fmtLat(st.lat)} ${fmtLon(st.lon)} (${st.locSrc})\nStars: ${core.n.toLocaleString('en')} (to mag 6.5) + ${deep ? deep.n.toLocaleString('en') : 'about 75,000'} when zoomed (to mag 9)`);
+向き：${sensor}\n磁気の北のずれ：${declText()}${declNote()}\n場所：${fmtLat(st.lat)} ${fmtLon(st.lon)}（${st.locSrc}）\n星のデータ：${core.n.toLocaleString()}個（6.5等まで）＋拡大時 ${deep ? deep.n.toLocaleString() + "個" : "約7万5千個"}（9等まで）`, `Version: ${APP_VERSION}\nOrientation: ${sensor}\nMagnetic declination: ${declText()}${declNote()}\nLocation: ${fmtLat(st.lat)} ${fmtLon(st.lon)} (${st.locSrc})\nStars: ${core.n.toLocaleString('en')} (to mag 6.5) + ${deep ? deep.n.toLocaleString('en') : 'about 75,000'} when zoomed (to mag 9)`);
 }
 // 写真の出典の一覧（設定の「出典・ライセンス」）
 const PHOTO_NAME = LANG === 'en' ? { moon: 'Moon surface', sun: 'Sun', mercury: 'Mercury', venus: 'Venus', mars: 'Mars', jupiter: 'Jupiter', saturn: 'Saturn', uranus: 'Uranus', neptune: 'Neptune', m45: 'Pleiades', m42: 'Orion Nebula', m31: 'Andromeda Galaxy', magellan: 'Magellanic Clouds', voyager: 'Voyager', pioneer: 'Pioneer', newhorizons: 'New Horizons', parker: 'Parker Solar Probe', solarorbiter: 'Solar Orbiter' } : { moon: '月の表面', sun: '太陽', mercury: '水星', venus: '金星', mars: '火星', jupiter: '木星', saturn: '土星', uranus: '天王星', neptune: '海王星', m45: 'すばる', m42: 'オリオン大星雲', m31: 'アンドロメダ銀河', magellan: '大・小マゼラン雲', voyager: 'ボイジャー', pioneer: 'パイオニア', newhorizons: 'ニュー・ホライズンズ', parker: 'パーカー・ソーラー・プローブ', solarorbiter: 'ソーラー・オービター' };
@@ -2105,7 +2109,7 @@ function updateDiag() {
     `${T('画面の向き', 'View')}：${f(view)} (${T('高さ', 'alt')} ${Math.round(Math.asin(clamp(V.F[2], -1, 1)) * R2D)}°)`,
     `${T('ジャイロ側', 'Gyro')}：${f(rel)}  ${T('方位センサー側', 'Compass')}：${f(abs)}`,
     `${T('北のずれ補正', 'North offset')}：${sens.yaw == null ? '—' : (sens.yaw * R2D).toFixed(1) + '°'}${sens.northLock ? T('（固定）', ' (locked)') : ''}${sens.resync ? T('（戻ったので合わせ直し中）', ' (re-aligning after resume)') : ''}${sens.northLock && sens.lockDelta != null ? T(`  コンパスとのずれ ${(sens.lockDelta * R2D).toFixed(1)}°`, `  vs compass ${(sens.lockDelta * R2D).toFixed(1)}°`) : ''}${(() => { const tr = compassTrouble(); return tr ? T('  磁気の乱れ', '  magnetic disturbance') + (tr.acc != null ? ` ±${tr.acc}°` : ` ${tr.spread}°`) : ''; })()}`,
-    `${T('磁気の北のずれ（自動）', 'Declination (auto)')}：${st.decl.toFixed(1)}°  ${T('方角の補正（手で）', 'Manual heading correction')}：${fmtDeg(st.headingOffset)}`,
+    `${T('磁気の北のずれ（自動）', 'Declination (auto)')}：${st.decl.toFixed(1)}°${sens.ios ? T('（iPhone なので使わない）', ' (not used on iPhone)') : ''}  ${T('方角の補正（手で）', 'Manual heading correction')}：${fmtDeg(st.headingOffset)}`,
     walkDiag(),
     `${T('2秒間の左右の動き：画面', 'Sway in 2 s: view')} ${spread(diagHist.map(h => h.view)).toFixed(1)}° / ${T('方位センサー', 'compass')} ${spread(diagHist.map(h => h.abs)).toFixed(1)}°`,
   ].join('\n');

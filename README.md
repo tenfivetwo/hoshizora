@@ -49,7 +49,7 @@
 - 星座絵：Stellarium の skyculture「modern」の星座絵（作者 Stellarium's team、https://github.com/Stellarium/stellarium/tree/master/skycultures/modern）。絵は Free Art License 1.3（https://artlibre.org/licence/lal/en/）、絵を星に合わせる目印のデータ（index.json）は CC BY-SA 4.0。`tools/build-cons-art.mjs` で、絵を `app/img/cons/` にそのまま写し（説明は `app/img/cons/LICENSE.txt`）、目印の星を HYG の星の位置に置きかえて `app/cons-art.js` を作る。表示するときに回転・拡大・変形し、青い色をつけて半分透かして描く
 - 星座の線（58星座）：Stellarium の skyculture「modern」の index.json の線（Stellarium's team、CC BY-SA 4.0）。`tools/build-cons-lines.mjs` で、stars.js に無い星座の線を HYG の星（HIP 番号）で結んで `app/cons-lines.js` を作る。和名は stars-core.js の CON_JA、英語の画面の名前は学名
 - 惑星の位置：JPL の近似軌道要素（E. M. Standish, "Keplerian Elements for Approximate Positions of the Major Planets"）から計算
-- 磁気の北のずれ（方角の補正）：World Magnetic Model 2025（NOAA NCEI / British Geological Survey）から計算
+- 磁気の北のずれ（方角の補正）：World Magnetic Model 2025（NOAA NCEI / British Geological Survey）から計算（Android だけで使う。iPhone の方位は真北が基準なので直さない）
 - 月食・日食・月の接近：J. Meeus『Astronomical Algorithms』の月の式（主な項）から計算
 - 流星群の期間・極大・放射点・1時間あたりの目安（ZHR）：国際流星機構（IMO）の流星群一覧のおおよその値（`app/showers.js`）
 - 木星の衛星・土星の環：J. Meeus『Astronomical Algorithms』の簡易法と、IAU の自転軸の向きから計算
