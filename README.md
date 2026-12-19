@@ -17,7 +17,7 @@
 - 今夜の見どころ、これからの天文現象（月食・日食・惑星の接近・流星群など）
 - 流星群：検索で探すと放射点へ案内。説明に見られる期間・次の極大・月明かり・1時間の数の目安・放射点が昇る時刻。出ている時期は空に放射点の印
 - 国際宇宙ステーション（ISS）の今の位置・道筋と、これから7日の見える通過（軌道データを取ってくるときだけ通信。そのあとは電波がなくても使える）
-- 彗星：公開した日の軌道データ（明るくなりうる約200個）をアプリに入れて配る（「見どころ」→「彗星」の「更新する」で最新の約1,000個も取ってこられる）。いま見える明るさの彗星（予想12等まで）を空に尾つきの印で出し、検索・案内・説明ができる。これから1年で明るくなりそうな彗星も一覧に出る。明るさは予想で、よく外れる
+- 彗星：公開した日の軌道データ（明るくなりうる約200個）をアプリに入れて配る（「見どころ」→「彗星」の「更新する」で最新の約1,000個も取ってこられる。ISS と同じく「電波のあるときに自動で更新する」をオンにすると、開いたときと電波が戻ったときに、データが1日より古ければ取ってくる）。いま見える明るさの彗星（予想12等まで）を空に尾つきの印で出し、検索・案内・説明ができる。これから1年で明るくなりそうな彗星も一覧に出る。明るさは予想で、よく外れる
 - 星座絵：「表示」を長押しして出る「星座絵」で、ステラリウム（Stellarium）の星座絵（85星座）を星に合わせて空に重ねる。絵は見えたときに読み込み、一度見たものは電波がなくても出る。地平線より下の絵も、星や線と同じく地面ごしにうっすら見える
 - 星座の線と名前：88星座すべて（主な30星座はこのアプリ独自の線、残りの58星座はステラリウムの線）。押すと説明と「神話・言い伝え」（88星座、`app/cons-myth.js`）が出る。検索・記録もできる（58星座の説明は `app/cons-desc.js` にこのアプリ独自の文で書いた）
 - 見た天体の記録（このスマホの中だけに保存。方角の補正・カメラの画角といっしょにファイルに書き出して、別のスマホへ移せる）
@@ -45,7 +45,7 @@
 - 説明の写真：Wikimedia Commons から縮小して使用。ソーラー・オービターの画像は ESA の CC BY-SA 3.0 IGO、ほかはパブリックドメイン（NASA など）。1枚ずつの出典は `app/img/credits.js` と、アプリの説明欄の写真の下に表示
 - 探査機の位置：NASA/JPL Horizons System（https://ssd.jpl.nasa.gov/horizons/ ）のデータから計算
 - 国際宇宙ステーション（ISS）：軌道データは CelesTrak（https://celestrak.org/ ）。アプリの中で「取ってくる」を押したとき（または自動の更新を入にしたとき）だけ取得。位置は SGP4（Spacetrack Report No.3 と Vallado ほか 2006 で公開されている式）で計算
-- 彗星：軌道要素は国際天文学連合 小惑星センター（IAU Minor Planet Center、https://www.minorplanetcenter.net/ の CometEls.txt）。公開の前に `tools/build-comets.mjs` で `app/comets-data.js` に入れる。アプリの中では「更新する」を押したときだけ取得。位置は2体問題（普遍変数）、明るさは軌道要素の係数から予想。This research has made use of data provided by the International Astronomical Union's Minor Planet Center.
+- 彗星：軌道要素は国際天文学連合 小惑星センター（IAU Minor Planet Center、https://www.minorplanetcenter.net/ の CometEls.txt）。公開の前に `tools/build-comets.mjs` で `app/comets-data.js` に入れる。アプリの中では「更新する」を押したときと、自動の更新をオンにしたときだけ取得（6時間に1回まで）。位置は2体問題（普遍変数）、明るさは軌道要素の係数から予想。This research has made use of data provided by the International Astronomical Union's Minor Planet Center.
 - 星座絵：Stellarium の skyculture「modern」の星座絵（作者 Stellarium's team、https://github.com/Stellarium/stellarium/tree/master/skycultures/modern）。絵は Free Art License 1.3（https://artlibre.org/licence/lal/en/）、絵を星に合わせる目印のデータ（index.json）は CC BY-SA 4.0。`tools/build-cons-art.mjs` で、絵を `app/img/cons/` にそのまま写し（説明は `app/img/cons/LICENSE.txt`）、目印の星を HYG の星の位置に置きかえて `app/cons-art.js` を作る。表示するときに回転・拡大・変形し、青い色をつけて半分透かして描く
 - 星座の線（58星座）：Stellarium の skyculture「modern」の index.json の線（Stellarium's team、CC BY-SA 4.0）。`tools/build-cons-lines.mjs` で、stars.js に無い星座の線を HYG の星（HIP 番号）で結んで `app/cons-lines.js` を作る。和名は stars-core.js の CON_JA、英語の画面の名前は学名
 - 惑星の位置：JPL の近似軌道要素（E. M. Standish, "Keplerian Elements for Approximate Positions of the Major Planets"）から計算

@@ -1,7 +1,7 @@
 // 彗星：小惑星センター（MPC）の軌道要素から、位置と明るさ（予想）をこのスマホの中で計算する
 // データは https://www.minorplanetcenter.net/iau/MPCORB/CometEls.txt（約1,000個、毎日更新）。
 // ふだんはアプリに入っているデータ（comets-data.js。公開の前に tools/build-comets.mjs で作る）を使う。
-// 「更新する」を押したときだけ、最新のものを取りに行く（アプリのデータより新しければそちらを使う）
+// 「更新する」を押したとき（または「電波のあるときに自動で更新する」をオンにしたとき）だけ、最新のものを取りに行く（アプリのデータより新しければそちらを使う）
 // 明るさの予想は「全光度 = H + 5 log Δ + 2.5 G log r」。彗星は予想より数等明るくも暗くもなるので、あくまで目安
 
 // ---- 軌道の計算（太陽のまわりの2体問題。楕円・放物線・双曲線をまとめて「普遍変数」で解く） ----
@@ -67,12 +67,13 @@ function cometNames(full) {
 
 // ---- データ（取ってきて、このスマホの中に残す） ----
 const COMET_URL = 'https://www.minorplanetcenter.net/iau/MPCORB/CometEls.txt';
-const COMET_KEY = 'hoshizora.comets', COMET_NEXT_KEY = 'hoshizora.cometnext';
+const COMET_KEY = 'hoshizora.comets', COMET_NEXT_KEY = 'hoshizora.cometnext', COMET_AUTO_KEY = 'hoshizora.cometauto';
 const COMET_WAIT = 6 * 3600e3, COMET_WAIT_DOWN = 20 * 60e3, COMET_WAIT_NET = 60e3;   // 次に取りに行くまで空ける時間（MPC の更新は1日1回なので、6時間あける）
 const COMET_WARN_DAYS = 30, COMET_MAX_DAYS = 400;   // 更新をすすめる・計算しない（軌道は惑星の引力で少しずつ変わる）
 const COMET_DRAW_MAG = 11, COMET_LIST_MAG = 12;     // 星図に出す・一覧と検索に出す明るさ（予想）
 const comets = { list: [], at: 0, src: '', busy: false, next: 0, vis: [], visJd: 0, visKey: '' };
-let cometById = {};
+let cometById = {}, cometAuto = false;
+try { cometAuto = localStorage.getItem(COMET_AUTO_KEY) === 'on'; } catch (e) { }
 
 // CometEls.txt（1行に1個、決まった桁に値が並ぶ）→ 軌道要素の配列。おかしなデータなら null
 function parseCometEls(text) {
@@ -130,6 +131,13 @@ async function fetchComets() {
     return 'ok';
   } catch (e) { if (ac.signal.aborted) { setCometNext(COMET_WAIT_DOWN); return 'down'; } setCometNext(COMET_WAIT_NET); return 'offline'; } finally { clearTimeout(to); comets.busy = false; }
 }
+// 自動の更新（設定したときだけ。ISS と同じ）：アプリを開いたとき・電波が戻ったとき、データが1日より古ければ取りに行く
+// （取りに行く間は fetchComets の決まりで6時間あける。取れたら setComets から画面を描き直す）
+async function cometAutoUpdate() {
+  if (!cometAuto || cometAge() < 1) return;
+  await fetchComets();
+}
+addEventListener('online', () => setTimeout(cometAutoUpdate, 3000));
 
 // ---- その日に見える（明るい）彗星 ----
 // 取ってきた日から離れすぎていなければ、その日時の明るさの予想で選ぶ。重いので半日ごとに選び直す

@@ -12,7 +12,7 @@
 <link rel="icon" href="icons/favicon-32.png?v=2026113001" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=2026113001">
 <meta name="apple-mobile-web-app-title" content="星空ビュー">
-<link rel="stylesheet" href="style.css?v=2026-12-19.2">
+<link rel="stylesheet" href="style.css?v=2026-12-19.3">
 </head>
 <body>
 <video id="cam" playsinline muted autoplay></video>
@@ -100,7 +100,7 @@
       <li><b>拡大したときの星雲・銀河の写真</b>：Pan-STARRS1（PS1 Science Consortium／MAST, STScI）、南の空は Digitized Sky Survey（STScI/NASA、<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/deed.ja" target="_blank" rel="noopener">CC BY-NC-SA</a>、非営利のみ）。切り出しは CDS（ストラスブール天文データセンター）の hips2fits</li>
       <li><b>探査機の位置</b>：NASA/JPL Horizons System（<a href="https://ssd.jpl.nasa.gov/horizons/" target="_blank" rel="noopener">ssd.jpl.nasa.gov/horizons</a>）のデータから計算</li>
       <li><b>国際宇宙ステーション（ISS）</b>：軌道データは CelesTrak（<a href="https://celestrak.org/" target="_blank" rel="noopener">celestrak.org</a>）。見どころの「ISS」で取ってくるときだけ通信します。位置は SGP4（Spacetrack Report No.3 ほかの公開されている式）で計算</li>
-      <li><b>彗星</b>：軌道要素は国際天文学連合 小惑星センター（IAU Minor Planet Center、<a href="https://www.minorplanetcenter.net/" target="_blank" rel="noopener">minorplanetcenter.net</a>）のデータ。公開した日のデータをアプリに入れてあり、見どころの「彗星」で「更新する」を押したときだけ最新のものを取りに通信します。位置は2体問題（普遍変数）で、明るさは軌道要素についている係数から予想（目安）。This research has made use of data provided by the International Astronomical Union's Minor Planet Center.</li>
+      <li><b>彗星</b>：軌道要素は国際天文学連合 小惑星センター（IAU Minor Planet Center、<a href="https://www.minorplanetcenter.net/" target="_blank" rel="noopener">minorplanetcenter.net</a>）のデータ。公開した日のデータをアプリに入れてあり、見どころの「彗星」で「更新する」を押したとき（「電波のあるときに自動で更新する」をオンにしたときは、開いたときと電波が戻ったときに、データが1日より古ければ）だけ最新のものを取りに通信します。位置は2体問題（普遍変数）で、明るさは軌道要素についている係数から予想（目安）。This research has made use of data provided by the International Astronomical Union's Minor Planet Center.</li>
       <li><b>星座絵</b>：Stellarium（ステラリウム）の「modern」の星座絵（作者 Stellarium's team、<a href="https://github.com/Stellarium/stellarium/tree/master/skycultures/modern" target="_blank" rel="noopener">配布元</a>）・<a href="https://artlibre.org/licence/lal/en/" target="_blank" rel="noopener">Free Art License 1.3</a>。元の絵に手を加えて、星に合わせて回転・拡大・変形し、青い色をつけて半分透かして表示しています（絵のファイルそのものは変えていません）。絵を星に合わせる目印のデータも Stellarium's team のもの（<a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ja" target="_blank" rel="noopener">CC BY-SA 4.0</a>）で、星の位置は上の星のデータの星に置きかえています</li>
       <li><b>星座の線</b>：主な30星座はこのアプリ独自のもの。残りの58星座は、Stellarium の「modern」の星座の線（作者 Stellarium's team、<a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ja" target="_blank" rel="noopener">CC BY-SA 4.0</a>）を、上の星のデータの星で結んだものです（アプリ用に加工したデータも CC BY-SA 4.0）</li>
       <li><b>惑星の位置</b>：JPL の近似軌道要素（E. M. Standish）から計算</li>
@@ -182,26 +182,26 @@
   </div>
 </div>
 
-<script src="sky.js?v=2026-12-19.2"></script>
-<script src="wmm.js?v=2026-12-19.2"></script>
-<script src="stars.js?v=2026-12-19.2"></script>
-<script src="stars-core.js?v=2026-12-19.2"></script>
-<script src="cons-desc.js?v=2026-12-19.2"></script>
-<script src="cons-lines.js?v=2026-12-19.2"></script>
-<script src="cons-myth.js?v=2026-12-19.2"></script>
-<script src="probes.js?v=2026-12-19.2"></script>
-<script src="deep.js?v=2026-12-19.2"></script>
-<script src="deep-info.js?v=2026-12-19.2"></script>
-<script src="deep-images.js?v=2026-12-19.2"></script>
-<script src="img/credits.js?v=2026-12-19.2"></script>
-<script src="wamei.js?v=2026-12-19.2"></script>
-<script src="i18n.js?v=2026-12-19.2"></script>
-<script src="iss.js?v=2026-12-19.2"></script>
-<script src="showers.js?v=2026-12-19.2"></script>
-<script src="comets-data.js?v=2026-12-19.2"></script>
-<script src="comets.js?v=2026-12-19.2"></script>
-<script src="cons-art.js?v=2026-12-19.2"></script>
-<script src="app.js?v=2026-12-19.2"></script>
-<script src="events.js?v=2026-12-19.2"></script>
+<script src="sky.js?v=2026-12-19.3"></script>
+<script src="wmm.js?v=2026-12-19.3"></script>
+<script src="stars.js?v=2026-12-19.3"></script>
+<script src="stars-core.js?v=2026-12-19.3"></script>
+<script src="cons-desc.js?v=2026-12-19.3"></script>
+<script src="cons-lines.js?v=2026-12-19.3"></script>
+<script src="cons-myth.js?v=2026-12-19.3"></script>
+<script src="probes.js?v=2026-12-19.3"></script>
+<script src="deep.js?v=2026-12-19.3"></script>
+<script src="deep-info.js?v=2026-12-19.3"></script>
+<script src="deep-images.js?v=2026-12-19.3"></script>
+<script src="img/credits.js?v=2026-12-19.3"></script>
+<script src="wamei.js?v=2026-12-19.3"></script>
+<script src="i18n.js?v=2026-12-19.3"></script>
+<script src="iss.js?v=2026-12-19.3"></script>
+<script src="showers.js?v=2026-12-19.3"></script>
+<script src="comets-data.js?v=2026-12-19.3"></script>
+<script src="comets.js?v=2026-12-19.3"></script>
+<script src="cons-art.js?v=2026-12-19.3"></script>
+<script src="app.js?v=2026-12-19.3"></script>
+<script src="events.js?v=2026-12-19.3"></script>
 </body>
 </html>

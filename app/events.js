@@ -445,6 +445,9 @@ function renderComets(box, note) {
   const b = document.createElement('button'); b.disabled = comets.busy;
   b.textContent = comets.busy ? T('取ってきています…', 'Getting data…') : has ? T('軌道データを更新する', 'Update orbit data') : T('軌道データを取ってくる', 'Get orbit data');
   b.addEventListener('click', cometGet); io.append(b); box.append(io);
+  const lab = document.createElement('label'); lab.className = 'chk'; const c = document.createElement('input'); c.type = 'checkbox'; c.checked = cometAuto;
+  c.addEventListener('change', () => { cometAuto = c.checked; try { localStorage.setItem(COMET_AUTO_KEY, cometAuto ? 'on' : 'off'); } catch (e) { } cometAutoUpdate(); });
+  lab.append(c, T(' 電波のあるときに自動で更新する', ' Update automatically when online')); box.append(lab);
   note((has ? T('いまのデータ：', 'Current data: ') + cometAgeText() + T('。', '. ') : '') + (comets.src === 'bundle' ? T('新しく見つかった彗星を入れたいときは「更新する」を押すと、最新のデータを取ってきます。', 'Tap Update to get the latest data, including newly found comets. ') : '') + T('データは国際天文学連合の小惑星センター（minorplanetcenter.net）のものです。取ってくるときは、あなたの場所は送りませんが、ふつうのサイトを見るときと同じように、相手には IP アドレスなどが伝わります。取りに行けるのは6時間に1回までです', 'Data is from the IAU Minor Planet Center (minorplanetcenter.net). When fetching, your location is not sent, but as with any website your IP address is visible to it. Data can be requested once every 6 hours'));
 }
 function row(name, sub, small, onClick) {
@@ -600,5 +603,6 @@ $('setIntro').addEventListener('click', () => { closePanels(); showIntro(); });
 $('go').addEventListener('click', () => {
   let seen = false; try { seen = localStorage.getItem('hoshizora.intro') === '1'; } catch (e) { }
   issAutoUpdate();   // ISS の軌道データ（自動で更新する設定のときだけ）
+  cometAutoUpdate();   // 彗星の軌道データ（同じ）
   setTimeout(() => { if (seen) showTonightCard(); else showIntro(); }, 2600);   // 向きのセンサーのお知らせ（約1.8秒）が出終わってから
 });
